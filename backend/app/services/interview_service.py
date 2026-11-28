@@ -8,21 +8,60 @@ from app.schemas.models import (
     QuestionPillar,
     ResumeJSON,
 )
+InterviewStage = str
 def has_substantial_resume(resume: ResumeJSON) -> bool:
     return bool(resume.skills or resume.projects or resume.experience or resume.interests_and_hobbies)
+def plan_interview_stages(total_questions: int, resume: ResumeJSON) -> list[tuple[InterviewStage, QuestionPillar]]:
+    has_projects = bool(resume.projects)
+    full_flow: list[tuple[InterviewStage, QuestionPillar]] = [
+        ("intro", "resume" if has_substantial_resume(resume) else "teamwork"),
+        ("intro_followup", "teamwork"),
+        ("achievements", "resume" if has_substantial_resume(resume) else "domain"),
+        ("achievements_followup", "domain"),
+        ("expertise", "domain"),
+        ("cross_question", "domain"),
+        ("project_overview", "resume" if has_projects else "domain"),
+        ("project_deep_dive", "resume" if has_projects else "domain"),
+        ("situational_ethics", "situational_ethics"),
+        ("situational_pressure", "situational_ethics"),
+        ("teamwork_pressure", "teamwork"),
+        ("closing_ethics", "situational_ethics"),
+    ]
+    if total_questions <= 5:
+        compact_flow: list[tuple[InterviewStage, QuestionPillar]] = [
+            ("intro", "resume" if has_substantial_resume(resume) else "teamwork"),
+            ("achievements", "resume" if has_substantial_resume(resume) else "domain"),
+            ("expertise", "domain"),
+            ("cross_question", "resume" if has_projects else "domain"),
+            ("situational_ethics", "situational_ethics"),
+        ]
+        selected = compact_flow[:total_questions]
+        if total_questions >= 3 and selected[-1][1] != "situational_ethics":
+            selected[-1] = ("situational_ethics", "situational_ethics")
+        return selected
+    if total_questions == 6:
+        return [
+            ("intro", "resume" if has_substantial_resume(resume) else "teamwork"),
+            ("intro_followup", "teamwork"),
+            ("achievements", "resume" if has_substantial_resume(resume) else "domain"),
+            ("expertise", "domain"),
+            ("cross_question", "resume" if has_projects else "domain"),
+            ("situational_ethics", "situational_ethics"),
+        ]
+    if total_questions <= 8:
+        return [
+            ("intro", "resume" if has_substantial_resume(resume) else "teamwork"),
+            ("intro_followup", "teamwork"),
+            ("achievements", "resume" if has_substantial_resume(resume) else "domain"),
+            ("expertise", "domain"),
+            ("cross_question", "domain"),
+            ("project_overview", "resume" if has_projects else "domain"),
+            ("project_deep_dive", "resume" if has_projects else "domain"),
+            ("situational_ethics", "situational_ethics"),
+        ][:total_questions]
+    return full_flow[:total_questions]
 def plan_pillar_sequence(total_questions: int, resume: ResumeJSON) -> list[QuestionPillar]:
-    include_resume = has_substantial_resume(resume)
-    base_cycle: list[QuestionPillar] = (
-        ["resume", "domain", "teamwork", "situational_ethics", "resume", "domain", "situational_ethics", "domain", "teamwork", "resume", "domain", "situational_ethics"]
-        if include_resume
-        else ["domain", "domain", "teamwork", "situational_ethics", "domain", "domain", "situational_ethics", "teamwork", "domain", "domain", "teamwork", "situational_ethics"]
-    )
-    sequence = base_cycle[:total_questions]
-    if total_questions >= 3 and "situational_ethics" not in sequence:
-        sequence[-1] = "situational_ethics"
-    if total_questions >= 4 and "teamwork" not in sequence:
-        sequence[-2] = "teamwork"
-    return sequence
+    return [pillar for _, pillar in plan_interview_stages(total_questions, resume)]
 def adapt_difficulty(current: DifficultyLevel, last_score: float) -> DifficultyLevel:
     levels: list[DifficultyLevel] = ["beginner", "intermediate", "advanced"]
     idx = levels.index(current)
@@ -109,10 +148,10 @@ def normalize_question_payload(
     difficulty: DifficultyLevel = (
         diff_candidate if diff_candidate in ("beginner", "intermediate", "advanced") else fallback_difficulty
     )
-    focus = str(data.get("focus_topic") or "Core Concepts").strip()[:120] or "Core Concepts"
+    focus = str(data.get("focus_topic") or "Conversation").strip()[:120] or "Conversation"
     text = str(data.get("question_text") or "").strip()[:1000]
     if len(text) < 12:
-        text = "Walk me through a technical decision you made recently and how you evaluated the trade-offs."
+        text = "Tell me a bit about yourself and what got you interested in building software."
     return GeneratedQuestion(
         pillar=pillar,
         difficulty=difficulty,

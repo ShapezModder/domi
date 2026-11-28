@@ -12,6 +12,7 @@ from app.services.interview_service import (
     normalize_evaluation_payload,
     normalize_final_report,
     normalize_question_payload,
+    plan_interview_stages,
     plan_pillar_sequence,
 )
 from app.services.prompts import (
@@ -51,14 +52,15 @@ async def create_interview(
             ocr_engine="ocria-nano-1",
         )
         resume_profile_id = saved_resume["id"]
-    pillars = plan_pillar_sequence(body.total_questions, body.resume_json)
-    first_pillar = pillars[0]
+    stages = plan_interview_stages(body.total_questions, body.resume_json)
+    first_stage, first_pillar = stages[0]
     messages = build_first_question_messages(
         role=body.role,
         difficulty=body.difficulty,
         interests=body.interests,
         resume=body.resume_json,
         first_pillar=first_pillar,
+        first_stage=first_stage,
     )
     raw_q1 = await groq.complete_json(messages=messages, temperature=0.45, max_tokens=500)
     q1 = normalize_question_payload(raw_q1, fallback_pillar=first_pillar, fallback_difficulty=body.difficulty)
@@ -130,16 +132,17 @@ async def submit_turn(
     resume = ResumeJSON.model_validate(interview.get("resume_snapshot") or {})
     total_questions = int(interview["total_questions"])
     current_idx = int(active_turn["turn_index"])
-    pillar_plan = plan_pillar_sequence(total_questions, resume)
+    stages = plan_interview_stages(total_questions, resume)
     next_idx = current_idx + 1
     has_next = next_idx < total_questions
-    next_pillar = pillar_plan[next_idx] if has_next else None
+    next_stage, next_pillar = stages[next_idx] if has_next else (None, None)
     current_diff = active_turn["difficulty"]
     history_summary = [
         {
             "turn": t["turn_index"] + 1,
             "pillar": t["pillar"],
             "question": t["question_text"][:160],
+            "answer_excerpt": (t.get("answer_transcript") or "")[:240],
             "score": t.get("score"),
         }
         for t in turns
@@ -159,6 +162,7 @@ async def submit_turn(
         history_summary=history_summary,
         next_pillar=next_pillar,
         next_difficulty=current_diff if has_next else None,
+        next_stage=next_stage,
     )
     raw_result = await groq.complete_json(messages=messages, temperature=0.3, max_tokens=1300)
     raw_eval = raw_result.get("evaluation") if isinstance(raw_result.get("evaluation"), dict) else raw_result

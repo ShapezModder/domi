@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { warmupStt } from "@/lib/sttClient";
 import { useAuth } from "./AuthProvider";
 const NAV_LINKS = [
   { href: "/dashboard", label: "Overview" },
@@ -13,6 +14,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { user, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    if (user) {
+      warmupStt();
+    }
+  }, [user]);
   const handleLogout = async () => {
     await logout();
     router.push("/");

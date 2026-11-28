@@ -1,9 +1,12 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { analyzeSpeechMetrics } from "@/lib/speechMetrics";
+import { getSttState, subscribeSttState, transcribeAudio, warmupStt, type SttStatus } from "@/lib/sttClient";
 import type { SpeechMetrics } from "@/lib/types";
 interface CameraMicRecorderProps {
   disabled: boolean;
+  interviewerSpeaking: boolean;
+  turnKey: string;
   onSubmitAnswer: (transcript: string, metrics: SpeechMetrics) => Promise<void>;
 }
 function resampleTo16k(input: Float32Array, inputSampleRate: number): Float32Array {
@@ -22,10 +25,14 @@ function resampleTo16k(input: Float32Array, inputSampleRate: number): Float32Arr
   }
   return result;
 }
-export function CameraMicRecorder({ disabled, onSubmitAnswer }: CameraMicRecorderProps) {
+export function CameraMicRecorder({
+  disabled,
+  interviewerSpeaking,
+  turnKey,
+  onSubmitAnswer,
+}: CameraMicRecorderProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const workerRef = useRef<Worker | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
   const chunksRef = useRef<Float32Array[]>([]);
@@ -33,162 +40,28 @@ export function CameraMicRecorder({ disabled, onSubmitAnswer }: CameraMicRecorde
   const recordingStartRef = useRef<number>(0);
   const silenceStartRef = useRef<number | null>(null);
   const speakingMsRef = useRef<number>(0);
+  const hasSpokenRef = useRef<boolean>(false);
+  const autoSubmitPendingRef = useRef<boolean>(false);
   const shortPausesRef = useRef<number>(0);
   const longPausesRef = useRef<number>(0);
   const rmsSamplesRef = useRef<number[]>([]);
+  const onSubmitAnswerRef = useRef(onSubmitAnswer);
+  onSubmitAnswerRef.current = onSubmitAnswer;
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState("");
-  const [sttStatus, setSttStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
-  const [sttModelLabel, setSttModelLabel] = useState("");
+  const [sttStatus, setSttStatus] = useState<SttStatus>(() => getSttState().status);
   const [recording, setRecording] = useState(false);
+  const [micPaused, setMicPaused] = useState(false);
+  const [finishingSilence, setFinishingSilence] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [transcript, setTranscript] = useState("");
   const [inputMode, setInputMode] = useState<"voice" | "text">("voice");
   const [elapsedSec, setElapsedSec] = useState(0);
-  const [liveWpm, setLiveWpm] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
-  const startMedia = useCallback(async () => {
-    setCameraError("");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-      }
-      setCameraReady(true);
-    } catch {
-      setCameraReady(false);
-      setCameraError("Camera or microphone permission is unavailable. You can still type your response below.");
-      setInputMode("text");
-    }
-  }, []);
-  useEffect(() => {
-    startMedia();
-    const worker = new Worker(new URL("../workers/stt.worker.ts", import.meta.url));
-    workerRef.current = worker;
-    worker.onmessage = (event: MessageEvent) => {
-      const data = event.data as { type: string; status?: string; modelId?: string; text?: string; error?: string };
-      if (data.type === "status") {
-        if (data.status === "loading") setSttStatus("loading");
-        if (data.status === "ready") {
-          setSttStatus("ready");
-          if (data.modelId) setSttModelLabel(data.modelId.split("/").pop() || "on-device");
-        }
-      } else if (data.type === "transcript") {
-        setTranscribing(false);
-        const text = (data.text || "").trim();
-        if (text) {
-          setTranscript((prev) => (prev ? `${prev} ${text}` : text));
-        }
-      } else if (data.type === "error") {
-        setTranscribing(false);
-        setSttStatus("error");
-        setErrorMsg(data.error || "On-device speech recognition error");
-      }
-    };
-    worker.postMessage({ type: "warmup" });
-    return () => {
-      worker.terminate();
-      if (processorRef.current) {
-        processorRef.current.disconnect();
-      }
-      if (audioCtxRef.current && audioCtxRef.current.state !== "closed") {
-        audioCtxRef.current.close().catch(() => {});
-      }
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((track) => track.stop());
-      }
-    };
-  }, [startMedia]);
-  useEffect(() => {
-    if (!recording) return;
-    const timer = window.setInterval(() => {
-      const sec = Math.floor((Date.now() - recordingStartRef.current) / 1000);
-      setElapsedSec(sec);
-    }, 500);
-    return () => window.clearInterval(timer);
-  }, [recording]);
-  const flushAudioToWorker = useCallback(() => {
-    if (chunksRef.current.length === 0 || !workerRef.current) return;
-    const totalLen = chunksRef.current.reduce((acc, c) => acc + c.length, 0);
-    if (totalLen < sampleRateRef.current * 0.4) {
-      chunksRef.current = [];
-      return;
-    }
-    const merged = new Float32Array(totalLen);
-    let offset = 0;
-    for (const chunk of chunksRef.current) {
-      merged.set(chunk, offset);
-      offset += chunk.length;
-    }
-    chunksRef.current = [];
-    const resampled = resampleTo16k(merged, sampleRateRef.current);
-    setTranscribing(true);
-    workerRef.current.postMessage({ type: "transcribe", audio: resampled }, [resampled.buffer]);
-  }, []);
-  const startRecording = async () => {
-    setErrorMsg("");
-    if (!streamRef.current) {
-      await startMedia();
-    }
-    if (!streamRef.current) return;
-    const audioTracks = streamRef.current.getAudioTracks();
-    if (audioTracks.length === 0) {
-      setErrorMsg("No microphone track detected.");
-      return;
-    }
-    const ctx = new AudioContext();
-    audioCtxRef.current = ctx;
-    sampleRateRef.current = ctx.sampleRate;
-    const source = ctx.createMediaStreamSource(new MediaStream(audioTracks));
-    const processor = ctx.createScriptProcessor(4096, 1, 1);
-    processorRef.current = processor;
-    chunksRef.current = [];
-    recordingStartRef.current = Date.now();
-    silenceStartRef.current = null;
-    speakingMsRef.current = 0;
-    shortPausesRef.current = 0;
-    longPausesRef.current = 0;
-    rmsSamplesRef.current = [];
-    setElapsedSec(0);
-    setInputMode("voice");
-    processor.onaudioprocess = (ev) => {
-      const inputData = ev.inputBuffer.getChannelData(0);
-      chunksRef.current.push(new Float32Array(inputData));
-      let sumSq = 0;
-      for (let i = 0; i < inputData.length; i++) {
-        sumSq += inputData[i] * inputData[i];
-      }
-      const rms = Math.sqrt(sumSq / inputData.length);
-      rmsSamplesRef.current.push(rms);
-      const frameMs = (inputData.length / ctx.sampleRate) * 1000;
-      const now = Date.now();
-      if (rms >= 0.015) {
-        speakingMsRef.current += frameMs;
-        if (silenceStartRef.current !== null) {
-          const pauseMs = now - silenceStartRef.current;
-          if (pauseMs >= 2000) {
-            longPausesRef.current += 1;
-          } else if (pauseMs >= 800) {
-            shortPausesRef.current += 1;
-          }
-          silenceStartRef.current = null;
-        }
-      } else if (silenceStartRef.current === null) {
-        silenceStartRef.current = now;
-      }
-    };
-    source.connect(processor);
-    processor.connect(ctx.destination);
-    setRecording(true);
-  };
-  const stopRecording = () => {
-    if (!recording) return;
+  const stopAudioPipeline = useCallback(() => {
     setRecording(false);
+    setFinishingSilence(false);
     if (processorRef.current) {
       processorRef.current.disconnect();
       processorRef.current = null;
@@ -197,28 +70,19 @@ export function CameraMicRecorder({ disabled, onSubmitAnswer }: CameraMicRecorde
       audioCtxRef.current.close().catch(() => {});
       audioCtxRef.current = null;
     }
-    flushAudioToWorker();
-  };
-  useEffect(() => {
-    const words = transcript.trim() ? transcript.trim().split(/\s+/).length : 0;
-    const mins = Math.max(speakingMsRef.current / 60000, elapsedSec / 60, 0.08);
-    setLiveWpm(words > 0 ? Math.min(350, Math.round(words / mins)) : 0);
-  }, [transcript, elapsedSec]);
-  const handleSubmit = async () => {
-    if (recording) {
-      stopRecording();
-      return;
-    }
-    const cleaned = transcript.trim();
+  }, []);
+  const submitPreparedAnswer = useCallback(async (textToSubmit: string, mode: "voice" | "text") => {
+    const cleaned = textToSubmit.trim();
     if (cleaned.length < 10) {
-      setErrorMsg("Please record or type at least a sentence before submitting.");
+      setErrorMsg("Could not catch enough words. Please speak a little louder or type your response.");
       return;
     }
     setErrorMsg("");
     setSubmitting(true);
     try {
-      const durationSec = Math.max(elapsedSec, speakingMsRef.current / 1000, 1);
-      const speakingSec = Math.max(speakingMsRef.current / 1000, inputMode === "text" ? 0 : durationSec * 0.75);
+      const elapsed = recordingStartRef.current > 0 ? (Date.now() - recordingStartRef.current) / 1000 : 1;
+      const durationSec = Math.max(elapsed, speakingMsRef.current / 1000, 1);
+      const speakingSec = Math.max(speakingMsRef.current / 1000, mode === "text" ? 0 : durationSec * 0.75);
       const meanRms =
         rmsSamplesRef.current.length > 0
           ? rmsSamplesRef.current.reduce((a, b) => a + b, 0) / rmsSamplesRef.current.length
@@ -237,21 +101,234 @@ export function CameraMicRecorder({ disabled, onSubmitAnswer }: CameraMicRecorde
           longPauses: longPausesRef.current,
           volumeStabilityScore: stability,
         },
-        inputMode
+        mode
       );
-      await onSubmitAnswer(cleaned, metrics);
+      await onSubmitAnswerRef.current(cleaned, metrics);
       setTranscript("");
       setElapsedSec(0);
       speakingMsRef.current = 0;
       shortPausesRef.current = 0;
       longPausesRef.current = 0;
+      hasSpokenRef.current = false;
       rmsSamplesRef.current = [];
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to submit answer");
     } finally {
       setSubmitting(false);
     }
+  }, []);
+  const processAndSubmitAudio = useCallback(async () => {
+    if (chunksRef.current.length === 0) {
+      autoSubmitPendingRef.current = false;
+      return;
+    }
+    const totalLen = chunksRef.current.reduce((acc, c) => acc + c.length, 0);
+    const merged = new Float32Array(totalLen);
+    let offset = 0;
+    for (const chunk of chunksRef.current) {
+      merged.set(chunk, offset);
+      offset += chunk.length;
+    }
+    chunksRef.current = [];
+    const resampled = resampleTo16k(merged, sampleRateRef.current);
+    setTranscribing(true);
+    try {
+      const text = await transcribeAudio(resampled);
+      setTranscribing(false);
+      autoSubmitPendingRef.current = false;
+      if (text.length >= 10) {
+        setTranscript(text);
+        await submitPreparedAnswer(text, "voice");
+      } else {
+        setErrorMsg("Didn't catch that clearly—listening again.");
+      }
+    } catch (err) {
+      setTranscribing(false);
+      autoSubmitPendingRef.current = false;
+      setErrorMsg(err instanceof Error ? err.message : "Transcription error");
+    }
+  }, [submitPreparedAnswer]);
+  const startListening = useCallback(() => {
+    if (
+      recording ||
+      disabled ||
+      submitting ||
+      transcribing ||
+      interviewerSpeaking ||
+      micPaused ||
+      inputMode !== "voice" ||
+      !streamRef.current
+    ) {
+      return;
+    }
+    const audioTracks = streamRef.current.getAudioTracks();
+    if (audioTracks.length === 0) {
+      setErrorMsg("No microphone track detected.");
+      return;
+    }
+    setErrorMsg("");
+    const ctx = new AudioContext();
+    audioCtxRef.current = ctx;
+    sampleRateRef.current = ctx.sampleRate;
+    const source = ctx.createMediaStreamSource(new MediaStream(audioTracks));
+    const processor = ctx.createScriptProcessor(4096, 1, 1);
+    processorRef.current = processor;
+    chunksRef.current = [];
+    recordingStartRef.current = Date.now();
+    silenceStartRef.current = null;
+    speakingMsRef.current = 0;
+    hasSpokenRef.current = false;
+    autoSubmitPendingRef.current = false;
+    shortPausesRef.current = 0;
+    longPausesRef.current = 0;
+    rmsSamplesRef.current = [];
+    setElapsedSec(0);
+    setFinishingSilence(false);
+    processor.onaudioprocess = (ev) => {
+      const inputData = ev.inputBuffer.getChannelData(0);
+      chunksRef.current.push(new Float32Array(inputData));
+      let sumSq = 0;
+      for (let i = 0; i < inputData.length; i++) {
+        sumSq += inputData[i] * inputData[i];
+      }
+      const rms = Math.sqrt(sumSq / inputData.length);
+      rmsSamplesRef.current.push(rms);
+      const frameMs = (inputData.length / ctx.sampleRate) * 1000;
+      const now = Date.now();
+      if (rms >= 0.016) {
+        speakingMsRef.current += frameMs;
+        if (speakingMsRef.current >= 500) {
+          hasSpokenRef.current = true;
+        }
+        if (silenceStartRef.current !== null) {
+          const pauseMs = now - silenceStartRef.current;
+          if (pauseMs >= 2000) {
+            longPausesRef.current += 1;
+          } else if (pauseMs >= 800) {
+            shortPausesRef.current += 1;
+          }
+          silenceStartRef.current = null;
+          setFinishingSilence(false);
+        }
+      } else {
+        if (silenceStartRef.current === null) {
+          silenceStartRef.current = now;
+        }
+        const silentMs = now - silenceStartRef.current;
+        if (hasSpokenRef.current && silentMs >= 1300) {
+          setFinishingSilence(true);
+        }
+        if (hasSpokenRef.current && silentMs >= 2700 && !autoSubmitPendingRef.current) {
+          autoSubmitPendingRef.current = true;
+          stopAudioPipeline();
+          processAndSubmitAudio();
+        }
+      }
+    };
+    source.connect(processor);
+    processor.connect(ctx.destination);
+    setRecording(true);
+  }, [
+    recording,
+    disabled,
+    submitting,
+    transcribing,
+    interviewerSpeaking,
+    micPaused,
+    inputMode,
+    stopAudioPipeline,
+    processAndSubmitAudio,
+  ]);
+  useEffect(() => {
+    let mounted = true;
+    warmupStt();
+    const unsubscribe = subscribeSttState((state) => {
+      if (!mounted) return;
+      setSttStatus(state.status);
+    });
+    (async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        });
+        if (!mounted) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+        setCameraReady(true);
+      } catch {
+        if (!mounted) return;
+        setCameraReady(false);
+        setCameraError("Camera or microphone permission is unavailable. You can type your response below.");
+        setInputMode("text");
+      }
+    })();
+    return () => {
+      mounted = false;
+      unsubscribe();
+      stopAudioPipeline();
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
+    };
+  }, [stopAudioPipeline]);
+  useEffect(() => {
+    if (
+      cameraReady &&
+      inputMode === "voice" &&
+      !interviewerSpeaking &&
+      !disabled &&
+      !submitting &&
+      !transcribing &&
+      !micPaused &&
+      !recording &&
+      sttStatus !== "loading"
+    ) {
+      const timer = window.setTimeout(() => {
+        startListening();
+      }, 200);
+      return () => window.clearTimeout(timer);
+    }
+  }, [
+    turnKey,
+    cameraReady,
+    inputMode,
+    interviewerSpeaking,
+    disabled,
+    submitting,
+    transcribing,
+    micPaused,
+    recording,
+    sttStatus,
+    startListening,
+  ]);
+  useEffect(() => {
+    if (!recording) return;
+    const timer = window.setInterval(() => {
+      setElapsedSec(Math.floor((Date.now() - recordingStartRef.current) / 1000));
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [recording]);
+  const handleSendNow = () => {
+    if (inputMode === "text") {
+      submitPreparedAnswer(transcript, "text");
+      return;
+    }
+    if (recording && chunksRef.current.length > 0) {
+      autoSubmitPendingRef.current = true;
+      stopAudioPipeline();
+      processAndSubmitAudio();
+      return;
+    }
+    submitPreparedAnswer(transcript, "voice");
   };
+  const isProcessing = finishingSilence || transcribing || submitting;
   return (
     <div className="space-y-4">
       <div className="overflow-hidden rounded-xl border border-line bg-surface">
@@ -265,107 +342,96 @@ export function CameraMicRecorder({ disabled, onSubmitAnswer }: CameraMicRecorde
           />
           {!cameraReady && (
             <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-ink-secondary">
-              {cameraError || "Initializing camera preview..."}
+              {cameraError || ""}
             </div>
           )}
-          <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2">
-            <span className="rounded-md border border-line bg-surface/95 px-2.5 py-1 text-xs font-medium text-ink-primary">
-              {recording ? `Recording · ${elapsedSec}s` : cameraReady ? "Camera local only" : "Audio/Text mode"}
-            </span>
-            <span className="rounded-md border border-line bg-surface/95 px-2.5 py-1 font-mono text-xs text-ink-secondary">
-              {sttStatus === "ready"
-                ? `STT ready (${sttModelLabel || "local"})`
-                : sttStatus === "loading"
-                ? "Loading on-device STT..."
-                : sttStatus === "error"
-                ? "STT fallback mode"
-                : "Preparing STT..."}
-            </span>
+          <div className="absolute bottom-3 left-3 flex items-center gap-2">
+            {isProcessing ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="inline-flex items-center gap-2 rounded-full border border-line bg-surface/95 px-3 py-1.5 text-xs font-medium text-ink-primary"
+              >
+                <span className="flex items-center gap-1">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent [animation-delay:150ms]" />
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent [animation-delay:300ms]" />
+                </span>
+                <span>{submitting ? "Sending reply" : "Response recorded"}</span>
+              </div>
+            ) : recording ? (
+              <div className="inline-flex items-center gap-2 rounded-full border border-line bg-surface/95 px-3 py-1.5 font-mono text-xs text-ink-primary">
+                <span className="h-2 w-2 rounded-full bg-status-pass" />
+                <span>{elapsedSec}s</span>
+              </div>
+            ) : null}
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3">
-          <div className="flex items-center gap-2">
-            {!recording ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {inputMode === "voice" && cameraReady && (
               <button
                 type="button"
-                disabled={disabled || submitting || !cameraReady}
-                onClick={startRecording}
-                className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={() => {
+                  if (micPaused) {
+                    setMicPaused(false);
+                  } else {
+                    setMicPaused(true);
+                    stopAudioPipeline();
+                  }
+                }}
+                className="rounded-lg border border-line px-3 py-2 text-xs font-medium text-ink-primary transition-colors hover:bg-inset"
               >
-                Start speaking
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={stopRecording}
-                className="rounded-lg bg-status-fail px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
-              >
-                Stop & transcribe
+                {micPaused ? "Resume mic" : "Pause mic"}
               </button>
             )}
             <button
               type="button"
-              onClick={() => setInputMode((m) => (m === "voice" ? "text" : "voice"))}
+              onClick={() => {
+                if (inputMode === "voice") {
+                  stopAudioPipeline();
+                  setInputMode("text");
+                } else {
+                  setInputMode("voice");
+                  setMicPaused(false);
+                }
+              }}
               className="rounded-lg border border-line px-3 py-2 text-xs font-medium text-ink-secondary transition-colors hover:border-line-strong hover:text-ink-primary"
             >
-              {inputMode === "voice" ? "Switch to typing" : "Use voice"}
+              {inputMode === "voice" ? "Type instead" : "Switch to voice"}
             </button>
           </div>
-          {liveWpm > 0 && (
-            <div className="flex items-center gap-3 font-mono text-xs tabular-nums text-ink-secondary">
-              <span>{liveWpm} WPM</span>
-              <span>{shortPausesRef.current + longPausesRef.current} pauses</span>
-            </div>
-          )}
-        </div>
-      </div>
-      <div className="rounded-xl border border-line bg-surface p-4">
-        <div className="flex items-center justify-between gap-2">
-          <label htmlFor="answer-transcript" className="text-xs font-medium uppercase tracking-wider text-ink-secondary">
-            {transcribing ? "Transcribing locally on your device..." : "Your response transcript"}
-          </label>
-          {transcript && (
-            <button
-              type="button"
-              onClick={() => setTranscript("")}
-              className="text-xs text-ink-muted hover:text-ink-primary"
-            >
-              Clear
-            </button>
-          )}
-        </div>
-        <textarea
-          id="answer-transcript"
-          rows={5}
-          value={transcript}
-          onChange={(e) => setTranscript(e.target.value)}
-          disabled={disabled || submitting}
-          placeholder={
-            inputMode === "voice"
-              ? "Click 'Start speaking' to answer on camera. Your local speech model will transcribe your answer here for review."
-              : "Type your answer here..."
-          }
-          className="mt-2 w-full rounded-lg border border-line bg-inset/50 p-3 text-sm leading-relaxed text-ink-primary placeholder:text-ink-muted focus:border-accent focus:bg-surface focus:outline-none"
-        />
-        {errorMsg && (
-          <p role="alert" className="mt-2 text-xs font-medium text-status-fail">
-            {errorMsg}
-          </p>
-        )}
-        <div className="mt-3 flex items-center justify-between gap-3">
-          <span className="text-xs text-ink-muted">
-            {transcript.trim().length} characters
-          </span>
           <button
             type="button"
-            disabled={disabled || submitting || transcribing || recording}
-            onClick={handleSubmit}
-            className="rounded-lg bg-accent px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={disabled || submitting || transcribing || interviewerSpeaking}
+            onClick={handleSendNow}
+            className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {submitting ? "Evaluating answer..." : "Submit answer"}
+            {submitting ? "Sending..." : "Send answer"}
           </button>
         </div>
       </div>
+      {(inputMode === "text" || transcript || errorMsg) && (
+        <div className="rounded-xl border border-line bg-surface p-4">
+          <label htmlFor="answer-transcript" className="block text-xs font-medium text-ink-secondary">
+            {inputMode === "text" ? "Type your response" : "Latest captured response"}
+          </label>
+          <textarea
+            id="answer-transcript"
+            rows={4}
+            value={transcript}
+            onChange={(e) => setTranscript(e.target.value)}
+            disabled={disabled || submitting}
+            placeholder="Type your response here and click Send answer now..."
+            className="mt-2 w-full rounded-lg border border-line bg-inset/50 p-3 text-sm leading-relaxed text-ink-primary placeholder:text-ink-muted focus:border-accent focus:bg-surface focus:outline-none"
+          />
+          {errorMsg && (
+            <p role="alert" className="mt-2 text-xs font-medium text-status-fail">
+              {errorMsg}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

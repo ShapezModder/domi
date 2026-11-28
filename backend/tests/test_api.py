@@ -27,6 +27,7 @@ class InMemoryStore(BaseStore):
             "firebase_uid": firebase_uid,
             "email": email,
             "full_name": full_name,
+            "username": f"user-{uid[:6]}",
             "phone": "",
             "institution": "",
             "degree": "",
@@ -34,6 +35,8 @@ class InMemoryStore(BaseStore):
             "preferred_roles": [],
             "experience_level": "beginner",
             "bio": "",
+            "avatar_url": "",
+            "social_links": [],
             "onboarding_completed": False,
             "created_at": datetime.now(timezone.utc).isoformat(),
             "updated_at": datetime.now(timezone.utc).isoformat(),
@@ -43,6 +46,11 @@ class InMemoryStore(BaseStore):
     def update_user_profile(self, user_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         self.users[user_id].update(payload)
         return self.users[user_id]
+    def get_user_by_username(self, username: str) -> Optional[dict[str, Any]]:
+        for user in self.users.values():
+            if user.get("username") == username:
+                return user
+        return None
     def save_resume_profile(self, user_id: str, parsed_json: dict[str, Any], ocr_engine: str) -> dict[str, Any]:
         existing = self.get_latest_resume_profile(user_id)
         if existing:
@@ -545,3 +553,34 @@ def test_t11_onboarding_profile_and_resume_override(test_env):
     assert len(store.resumes) == 1
     latest = client.get("/api/profile").json()["latest_resume"]
     assert latest["parsed_json"]["skills"] == ["Next.js", "FastAPI"]
+def test_t12_public_profile_social_links_and_privacy(test_env):
+    client, _, _, _ = test_env
+    res = client.put(
+        "/api/profile",
+        json={
+            "full_name": "Aarav Sharma",
+            "username": "aarav-sharma",
+            "phone": "+91 9999999999",
+            "institution": "NIT Delhi",
+            "degree": "B.Tech CSE",
+            "graduation_year": 2027,
+            "preferred_roles": ["Frontend Developer"],
+            "experience_level": "intermediate",
+            "bio": "Building fast React interfaces and local AI tools.",
+            "avatar_url": "https://example.com/aarav.jpg",
+            "social_links": [
+                {"label": "GitHub", "url": "https://github.com/aarav"},
+                {"label": "LinkedIn", "url": "https://linkedin.com/in/aarav"},
+            ],
+        },
+    )
+    assert res.status_code == 200
+    app.dependency_overrides[get_current_user] = lambda: (_ for _ in ()).throw(AssertionError("Auth should not be called"))
+    pub = client.get("/api/profile/public/aarav-sharma")
+    assert pub.status_code == 200
+    body = pub.json()
+    assert body["full_name"] == "Aarav Sharma"
+    assert body["avatar_url"] == "https://example.com/aarav.jpg"
+    assert len(body["social_links"]) == 2
+    assert "email" not in body
+    assert "phone" not in body

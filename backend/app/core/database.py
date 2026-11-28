@@ -1,16 +1,25 @@
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
 from functools import lru_cache
+import re
+import secrets
 from typing import Any, Optional
 from fastapi import Depends, HTTPException, status
 from supabase import Client, create_client
 from app.core.config import Settings, get_settings
+def build_default_username(full_name: str, email: str) -> str:
+    base_raw = (full_name or email.split("@")[0] or "student").lower()
+    base = re.sub(r"[^a-z0-9]+", "-", base_raw).strip("-")[:24] or "student"
+    return f"{base}-{secrets.token_hex(2)}"
 class BaseStore(ABC):
     @abstractmethod
     def get_or_create_user(self, firebase_uid: str, email: str, full_name: str) -> dict[str, Any]:
         pass
     @abstractmethod
     def update_user_profile(self, user_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        pass
+    @abstractmethod
+    def get_user_by_username(self, username: str) -> Optional[dict[str, Any]]:
         pass
     @abstractmethod
     def save_resume_profile(self, user_id: str, parsed_json: dict[str, Any], ocr_engine: str) -> dict[str, Any]:
@@ -64,8 +73,12 @@ class SupabaseStore(BaseStore):
             .execute()
         )
         if existing.data:
-            self._user_cache[firebase_uid] = existing.data[0]
-            return existing.data[0]
+            row = existing.data[0]
+            if not row.get("username"):
+                default_uname = build_default_username(row.get("full_name", ""), email)
+                row = self.update_user_profile(row["id"], {"username": default_uname})
+            self._user_cache[firebase_uid] = row
+            return row
         created = (
             self.client.table("users")
             .insert(
@@ -73,12 +86,22 @@ class SupabaseStore(BaseStore):
                     "firebase_uid": firebase_uid,
                     "email": email,
                     "full_name": full_name,
+                    "username": build_default_username(full_name, email),
                 }
             )
             .execute()
         )
         self._user_cache[firebase_uid] = created.data[0]
         return created.data[0]
+    def get_user_by_username(self, username: str) -> Optional[dict[str, Any]]:
+        res = (
+            self.client.table("users")
+            .select("*")
+            .eq("username", username)
+            .limit(1)
+            .execute()
+        )
+        return res.data[0] if res.data else None
     def update_user_profile(self, user_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         payload["updated_at"] = datetime.now(timezone.utc).isoformat()
         updated = (

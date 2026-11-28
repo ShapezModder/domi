@@ -1,3 +1,4 @@
+import re
 from typing import Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 DifficultyLevel = Literal["beginner", "intermediate", "advanced"]
@@ -12,8 +13,23 @@ ALLOWED_ROLES = [
     "Mobile Developer",
     "Software Engineer (General)",
 ]
+class SocialLink(BaseModel):
+    label: str = Field(min_length=1, max_length=40)
+    url: str = Field(min_length=8, max_length=300)
+    @field_validator("label")
+    @classmethod
+    def clean_label(cls, value: str) -> str:
+        return value.strip()
+    @field_validator("url")
+    @classmethod
+    def validate_url(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not (cleaned.startswith("https://") or cleaned.startswith("http://")):
+            raise ValueError("Social link URL must start with http:// or https://")
+        return cleaned
 class ProfileUpdateRequest(BaseModel):
     full_name: str = Field(min_length=1, max_length=120)
+    username: Optional[str] = Field(default=None, min_length=3, max_length=40)
     phone: str = Field(default="", max_length=32)
     institution: str = Field(default="", max_length=160)
     degree: str = Field(default="", max_length=120)
@@ -21,11 +37,22 @@ class ProfileUpdateRequest(BaseModel):
     preferred_roles: list[str] = Field(default_factory=list, max_length=8)
     experience_level: DifficultyLevel = "beginner"
     bio: str = Field(default="", max_length=600)
+    avatar_url: str = Field(default="", max_length=150000)
+    social_links: list[SocialLink] = Field(default_factory=list, max_length=8)
     onboarding_completed: Optional[bool] = None
     @field_validator("full_name", "phone", "institution", "degree", "bio")
     @classmethod
     def strip_text(cls, value: str) -> str:
         return value.strip()
+    @field_validator("username")
+    @classmethod
+    def normalize_username(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = re.sub(r"[^a-z0-9-]+", "-", value.strip().lower()).strip("-")
+        if len(cleaned) < 3:
+            raise ValueError("Username must be at least 3 alphanumeric characters")
+        return cleaned
 class ResumeProject(BaseModel):
     name: str = Field(default="", max_length=120)
     tech: list[str] = Field(default_factory=list, max_length=12)

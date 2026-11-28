@@ -20,11 +20,16 @@ export const SUGGESTED_INTERESTS = [
   "API Security",
   "Accessibility",
 ] as const;
+export interface SocialLink {
+  label: string;
+  url: string;
+}
 export interface UserProfile {
   id: string;
   firebase_uid: string;
   email: string;
   full_name: string;
+  username?: string;
   phone: string;
   institution: string;
   degree: string;
@@ -32,7 +37,23 @@ export interface UserProfile {
   preferred_roles: string[];
   experience_level: DifficultyLevel;
   bio: string;
+  avatar_url?: string;
+  social_links?: SocialLink[];
   onboarding_completed: boolean;
+}
+export interface PublicProfile {
+  username: string;
+  full_name: string;
+  avatar_url: string;
+  bio: string;
+  institution: string;
+  degree: string;
+  graduation_year: number | null;
+  preferred_roles: string[];
+  experience_level: DifficultyLevel;
+  social_links: SocialLink[];
+  completed_interviews_count: number;
+  best_score: number | null;
 }
 export interface ResumeProject {
   name: string;

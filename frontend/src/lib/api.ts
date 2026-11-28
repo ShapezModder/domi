@@ -6,8 +6,10 @@ import type {
   InterviewMode,
   InterviewSession,
   InterviewTurn,
+  PublicProfile,
   PublicVerifiedReportResponse,
   ResumeJSON,
+  SocialLink,
   SpeechMetrics,
   UserProfile,
   VerifiedReportMeta,
@@ -60,10 +62,16 @@ export async function pingHealth(): Promise<boolean> {
 export async function fetchProfile(token: string): Promise<{ user: UserProfile; latest_resume: { parsed_json: ResumeJSON } | null }> {
   return requestJson("/api/profile", token, { method: "GET" });
 }
+export async function fetchPublicProfile(username: string): Promise<PublicProfile> {
+  return requestJson(`/api/profile/public/${encodeURIComponent(username)}`, null, {
+    method: "GET",
+  });
+}
 export async function updateProfile(
   token: string,
   payload: {
     full_name: string;
+    username?: string;
     phone: string;
     institution: string;
     degree: string;
@@ -71,6 +79,8 @@ export async function updateProfile(
     preferred_roles: string[];
     experience_level: DifficultyLevel;
     bio: string;
+    avatar_url?: string;
+    social_links?: SocialLink[];
     onboarding_completed?: boolean;
   }
 ): Promise<{ user: UserProfile }> {

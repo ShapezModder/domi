@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { AppShell } from "@/components/AppShell";
@@ -137,6 +138,7 @@ export default function InterviewSetupPage() {
         if (token) {
           const normalized = await normalizeResume(token, txt, "ocria-nano-1");
           setResumeJson(normalized.parsed_json);
+          if (user) updateCachedResume(user.uid, normalized.parsed_json);
         } else {
           setResumeJson(heuristicParseResumeText(txt));
         }
@@ -202,195 +204,245 @@ export default function InterviewSetupPage() {
               if (prof.latest_resume?.parsed_json) {
                 setResumeJson(prof.latest_resume.parsed_json);
                 setHasSavedResume(true);
+                if (user) setCachedProfile(user.uid, updated, prof.latest_resume.parsed_json);
               }
             } catch {
             }
           }}
         />
       )}
-      <div className="mx-auto max-w-4xl space-y-6">
+      <div className="space-y-5">
         {initializing ? (
           <FormSkeleton />
         ) : (
           <>
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink-primary">
-            Configure your interview
-          </h1>
-          <p className="mt-1 text-sm text-ink-secondary">
-            Your saved profile and resume are loaded automatically. Pick your target role and interests to begin.
-          </p>
-        </div>
-        <form onSubmit={handleStart} className="space-y-6">
-          <section className="rounded-xl border border-line bg-surface p-6">
-            <h2 className="text-base font-semibold text-ink-primary">Interview settings</h2>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <label htmlFor="setup-role" className="block text-xs font-medium text-ink-secondary">
-                  Target job role
-                </label>
-                <select
-                  id="setup-role"
-                  value={role}
-                  onChange={(e) => setRole(e.target.value)}
-                  className="mt-1.5 h-10 w-full rounded-lg border border-line bg-inset/50 px-3 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
-                >
-                  {ROLES.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="setup-difficulty" className="block text-xs font-medium text-ink-secondary">
-                  Difficulty level
-                </label>
-                <select
-                  id="setup-difficulty"
-                  value={difficulty}
-                  onChange={(e) => setDifficulty(e.target.value as DifficultyLevel)}
-                  className="mt-1.5 h-10 w-full rounded-lg border border-line bg-inset/50 px-3 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
-                >
-                  <option value="beginner">Beginner</option>
-                  <option value="intermediate">Intermediate</option>
-                  <option value="advanced">Advanced</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor="setup-count" className="block text-xs font-medium text-ink-secondary">
-                  Session length
-                </label>
-                <select
-                  id="setup-count"
-                  value={totalQuestions}
-                  onChange={(e) => setTotalQuestions(Number(e.target.value))}
-                  className="mt-1.5 h-10 w-full rounded-lg border border-line bg-inset/50 px-3 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
-                >
-                  <option value={5}>5 questions (Quick practice)</option>
-                  <option value={6}>6 questions (Standard)</option>
-                  <option value={8}>8 questions (Comprehensive)</option>
-                  <option value={10}>10 questions (Full loop)</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor="setup-mode" className="block text-xs font-medium text-ink-secondary">
-                  Feedback timing
-                </label>
-                <select
-                  id="setup-mode"
-                  value={mode}
-                  onChange={(e) => setMode(e.target.value as InterviewMode)}
-                  className="mt-1.5 h-10 w-full rounded-lg border border-line bg-inset/50 px-3 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
-                >
-                  <option value="coaching">Coaching mode (Feedback available per turn)</option>
-                  <option value="exam">Realistic mode (Feedback in final report)</option>
-                </select>
-              </div>
-            </div>
-            <div className="mt-5">
-              <span className="block text-xs font-medium text-ink-secondary">
-                Domain interests
-              </span>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {SUGGESTED_INTERESTS.map((item) => {
-                  const selected = interests.includes(item);
-                  return (
-                    <button
-                      key={item}
-                      type="button"
-                      onClick={() => toggleInterest(item)}
-                      className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-                        selected
-                          ? "border-accent bg-accent-tint text-accent"
-                          : "border-line bg-canvas text-ink-secondary hover:border-line-strong"
-                      }`}
-                    >
-                      {item}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="mt-3 flex gap-2">
-                <input
-                  type="text"
-                  value={customInterest}
-                  onChange={(e) => setCustomInterest(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      addCustomInterest();
-                    }
-                  }}
-                  placeholder="Add a topic (e.g. GraphQL, FinTech)"
-                  className="h-9 flex-1 rounded-lg border border-line bg-inset/50 px-3 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={addCustomInterest}
-                  className="rounded-lg border border-line px-3.5 text-xs font-medium text-ink-primary hover:bg-inset"
-                >
-                  Add
-                </button>
-              </div>
-            </div>
-          </section>
-          <section className="rounded-xl border border-line bg-surface p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-semibold text-ink-primary">
-                  {hasSavedResume ? "Saved resume ready" : "Upload your resume"}
-                </h2>
+                <h1 className="text-2xl font-semibold tracking-tight text-ink-primary sm:text-[28px]">
+                  New Interview
+                </h1>
                 <p className="mt-1 text-sm text-ink-secondary">
-                  {hasSavedResume
-                    ? "Your saved resume will be used automatically. Upload a new file only if you want to replace it."
-                    : "Upload your resume so domi can tailor questions to your background."}
+                  Your saved profile and resume are loaded automatically. Pick your role and focus areas.
                 </p>
               </div>
-              <label className="cursor-pointer rounded-lg border border-line bg-canvas px-4 py-2 text-xs font-medium text-ink-primary transition-colors hover:border-line-strong hover:bg-inset">
-                <span>
-                  {ocrStatus === "running"
-                    ? "Updating..."
-                    : hasSavedResume
-                    ? "Replace resume"
-                    : "Upload resume"}
-                </span>
-                <input
-                  type="file"
-                  accept=".pdf,.png,.jpg,.jpeg,.txt,application/pdf,image/png,image/jpeg,text/plain"
-                  onChange={handleFileChange}
-                  disabled={ocrStatus === "running"}
-                  className="sr-only"
-                />
-              </label>
-            </div>
-            {ocrDetail && (
-              <p
-                className={`mt-3 rounded-lg border px-3 py-2 text-xs ${
-                  ocrStatus === "error"
-                    ? "border-red-200 bg-red-50 text-status-fail"
-                    : "border-line bg-inset/50 text-ink-secondary"
-                }`}
+              <Link
+                href="/dashboard"
+                className="fy-ghost inline-flex h-10 items-center justify-center rounded-full px-5 text-sm font-medium transition-colors"
               >
-                {ocrDetail}
-              </p>
-            )}
-          </section>
-          {error && (
-            <p role="alert" className="text-sm font-medium text-status-fail">
-              {error}
-            </p>
-          )}
-          <div className="flex items-center justify-end gap-3">
-            <button
-              type="submit"
-              disabled={starting || ocrStatus === "running"}
-              className="rounded-lg bg-accent px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {starting ? "Preparing interview..." : "Enter interview room"}
-            </button>
-          </div>
-        </form>
+                Back to Dashboard
+              </Link>
+            </div>
+            <form onSubmit={handleStart} className="grid gap-4 lg:grid-cols-12">
+              <div className="space-y-4 lg:col-span-8">
+                <section className="fy-card p-5 sm:p-6">
+                  <h2 className="text-[17px] font-medium tracking-tight text-ink-primary">
+                    Interview Settings
+                  </h2>
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="setup-role" className="block text-xs font-medium text-ink-secondary">
+                        Target job role
+                      </label>
+                      <select
+                        id="setup-role"
+                        value={role}
+                        onChange={(e) => setRole(e.target.value)}
+                        className="mt-1.5 h-10 w-full rounded-xl border border-line bg-inset px-3 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
+                      >
+                        {ROLES.map((item) => (
+                          <option key={item} value={item}>
+                            {item}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="setup-difficulty" className="block text-xs font-medium text-ink-secondary">
+                        Difficulty level
+                      </label>
+                      <select
+                        id="setup-difficulty"
+                        value={difficulty}
+                        onChange={(e) => setDifficulty(e.target.value as DifficultyLevel)}
+                        className="mt-1.5 h-10 w-full rounded-xl border border-line bg-inset px-3 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
+                      >
+                        <option value="beginner">Beginner</option>
+                        <option value="intermediate">Intermediate</option>
+                        <option value="advanced">Advanced</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="setup-count" className="block text-xs font-medium text-ink-secondary">
+                        Session length
+                      </label>
+                      <select
+                        id="setup-count"
+                        value={totalQuestions}
+                        onChange={(e) => setTotalQuestions(Number(e.target.value))}
+                        className="mt-1.5 h-10 w-full rounded-xl border border-line bg-inset px-3 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
+                      >
+                        <option value={5}>5 questions (Quick practice)</option>
+                        <option value={6}>6 questions (Standard)</option>
+                        <option value={8}>8 questions (Comprehensive)</option>
+                        <option value={10}>10 questions (Full loop)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="setup-mode" className="block text-xs font-medium text-ink-secondary">
+                        Feedback timing
+                      </label>
+                      <select
+                        id="setup-mode"
+                        value={mode}
+                        onChange={(e) => setMode(e.target.value as InterviewMode)}
+                        className="mt-1.5 h-10 w-full rounded-xl border border-line bg-inset px-3 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
+                      >
+                        <option value="coaching">Coaching mode (Feedback per turn)</option>
+                        <option value="exam">Realistic mode (Feedback in final report)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="mt-5">
+                    <span className="block text-xs font-medium text-ink-secondary">
+                      Domain interests
+                    </span>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {SUGGESTED_INTERESTS.map((item) => {
+                        const selected = interests.includes(item);
+                        return (
+                          <button
+                            key={item}
+                            type="button"
+                            onClick={() => toggleInterest(item)}
+                            className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                              selected
+                                ? "border-accent bg-accent-tint text-accent"
+                                : "border-line bg-inset text-ink-secondary hover:border-line-strong"
+                            }`}
+                          >
+                            {item}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="mt-3 flex gap-2">
+                      <input
+                        type="text"
+                        value={customInterest}
+                        onChange={(e) => setCustomInterest(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            addCustomInterest();
+                          }
+                        }}
+                        placeholder="Add a topic (e.g. GraphQL, FinTech)"
+                        className="h-9 flex-1 rounded-full border border-line bg-inset px-4 text-xs text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={addCustomInterest}
+                        className="fy-ghost rounded-full px-4 text-xs font-medium transition-colors"
+                      >
+                        Add
+                      </button>
+                    </div>
+                  </div>
+                </section>
+                <section className="fy-card p-5 sm:p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-[17px] font-medium tracking-tight text-ink-primary">
+                        {hasSavedResume ? "Saved Resume Ready" : "Upload Resume"}
+                      </h2>
+                      <p className="mt-1 text-xs text-ink-secondary">
+                        {hasSavedResume
+                          ? "Your saved resume will be used automatically. Upload a new file only if you want to replace it."
+                          : "Upload your resume so Maya can tailor questions to your background."}
+                      </p>
+                    </div>
+                    <label className="fy-ghost cursor-pointer rounded-full px-4 py-2 text-xs font-medium transition-colors">
+                      <span>
+                        {ocrStatus === "running"
+                          ? "Updating..."
+                          : hasSavedResume
+                          ? "Replace resume"
+                          : "Upload resume"}
+                      </span>
+                      <input
+                        type="file"
+                        accept=".pdf,.png,.jpg,.jpeg,.txt,application/pdf,image/png,image/jpeg,text/plain"
+                        onChange={handleFileChange}
+                        disabled={ocrStatus === "running"}
+                        className="sr-only"
+                      />
+                    </label>
+                  </div>
+                  {ocrDetail && (
+                    <p
+                      className={`mt-3 rounded-xl border px-3.5 py-2.5 text-xs ${
+                        ocrStatus === "error"
+                          ? "border-red-200 bg-red-50 text-status-fail"
+                          : "border-line bg-inset text-ink-secondary"
+                      }`}
+                    >
+                      {ocrDetail}
+                    </p>
+                  )}
+                </section>
+                {error && (
+                  <p role="alert" className="text-sm font-medium text-status-fail">
+                    {error}
+                  </p>
+                )}
+              </div>
+              <div className="space-y-4 lg:col-span-4">
+                <section className="fy-hero flex flex-col justify-between rounded-[20px] p-5 sm:p-6">
+                  <div>
+                    <p className="font-mono text-xs uppercase tracking-wider text-[#cdeedb]">
+                      Session Summary
+                    </p>
+                    <h2 className="mt-2 text-xl font-semibold text-white">{role}</h2>
+                    <dl className="mt-4 space-y-2.5 border-t border-white/15 pt-4 text-xs">
+                      <div className="flex items-center justify-between">
+                        <dt className="text-[#cdeedb]/80">Difficulty</dt>
+                        <dd className="font-medium capitalize text-white">{difficulty}</dd>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <dt className="text-[#cdeedb]/80">Questions</dt>
+                        <dd className="font-mono font-medium text-white">{totalQuestions}</dd>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <dt className="text-[#cdeedb]/80">Mode</dt>
+                        <dd className="font-medium capitalize text-white">{mode}</dd>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <dt className="text-[#cdeedb]/80">Resume</dt>
+                        <dd className="font-medium text-white">
+                          {hasSavedResume ? "Loaded" : "Not uploaded"}
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={starting || ocrStatus === "running"}
+                    className="mt-6 inline-flex h-11 w-full items-center justify-center rounded-full bg-[#f1f8f3] px-5 text-sm font-semibold text-[#131a15] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {starting ? "Preparing interview..." : "Enter Interview Room"}
+                  </button>
+                </section>
+                <section className="fy-swirl rounded-[20px] p-5 shadow-[var(--fy-shadow)]">
+                  <h2 className="text-[16px] font-medium text-[#eef6f1]">Conversation Flow</h2>
+                  <ol className="mt-3 space-y-2 text-xs text-[#cdeedb]/90">
+                    <li>1. Warm intro & hobbies</li>
+                    <li>2. Achievements & project deep-dive</li>
+                    <li>3. Expertise & cross-questioning</li>
+                    <li>4. Situational, pressure & ethics</li>
+                  </ol>
+                </section>
+              </div>
+            </form>
           </>
         )}
       </div>

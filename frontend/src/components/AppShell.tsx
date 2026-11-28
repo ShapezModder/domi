@@ -25,7 +25,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
   return (
     <div className="min-h-screen bg-canvas text-ink-primary">
-      <header className="sticky top-0 z-40 border-b border-line bg-surface/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-40 border-b border-line bg-surface/95 backdrop-blur-sm print:hidden">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-8">
             <Link href={user ? "/dashboard" : "/"} className="flex items-center gap-2 text-base font-semibold tracking-tight text-ink-primary">

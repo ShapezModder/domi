@@ -16,6 +16,7 @@ class InMemoryStore(BaseStore):
         self.resumes: dict[str, dict[str, Any]] = {}
         self.interviews: dict[str, dict[str, Any]] = {}
         self.turns: dict[str, list[dict[str, Any]]] = {}
+        self.verified_reports: dict[str, dict[str, Any]] = {}
     def get_or_create_user(self, firebase_uid: str, email: str, full_name: str) -> dict[str, Any]:
         for user in self.users.values():
             if user["firebase_uid"] == firebase_uid:
@@ -96,6 +97,18 @@ class InMemoryStore(BaseStore):
                     turn.update(updates)
                     return turn
         raise KeyError(turn_id)
+    def create_verified_report(self, record: dict[str, Any]) -> dict[str, Any]:
+        rid = str(uuid.uuid4())
+        row = {"id": rid, **record}
+        self.verified_reports[record["verification_code"]] = row
+        return row
+    def get_verified_report_by_interview(self, interview_id: str) -> Optional[dict[str, Any]]:
+        for row in self.verified_reports.values():
+            if row["interview_id"] == interview_id:
+                return row
+        return None
+    def get_verified_report_by_code(self, verification_code: str) -> Optional[dict[str, Any]]:
+        return self.verified_reports.get(verification_code)
 class FakeGroqService(GroqService):
     def __init__(self, responses: Optional[list[dict[str, Any]]] = None) -> None:
         super().__init__(api_key="test-key")
@@ -436,3 +449,63 @@ async def test_t9_groq_strips_think_tags_and_uses_third_model_fallback():
     result = await service.complete_json([{"role": "user", "content": "hi"}])
     assert result == {"status": "qwen-ok"}
     assert calls[-1] == "qwen/qwen3.8-27b"
+def test_t10_verified_report_public_qr_and_tamper_detection(test_env):
+    client, store, fake_groq, _ = test_env
+    fake_groq.responses = [
+        {
+            "pillar": "resume",
+            "difficulty": "beginner",
+            "focus_topic": "Intro",
+            "question_text": "Hi, tell me about yourself and what you enjoy outside classes.",
+        },
+        {
+            "evaluation": {
+                "scores": {
+                    "technical_correctness": 8,
+                    "conceptual_understanding": 8,
+                    "clarity_of_explanation": 9,
+                    "completeness": 8,
+                    "smoothness_and_confidence": 8,
+                },
+                "strengths": ["Warm and clear intro"],
+                "areas_of_improvement": ["Share a bit more project context"],
+                "delivery_feedback": "Steady pace.",
+                "improved_sample_answer": "I am a CS student who enjoys building web apps and chess.",
+            },
+            "next_question": None,
+        },
+        {
+            "executive_summary": "Clear communicator with strong foundational readiness.",
+            "top_strengths": ["Clear articulation"],
+            "priority_gaps": ["Deeper system metrics"],
+            "communication_and_confidence_summary": "Calm and well-paced.",
+            "ethical_readiness_summary": "Consistent accountability.",
+            "preparation_recommendations": ["Practice architecture walkthroughs.", "Keep answers under 90 seconds."],
+        },
+    ]
+    created = client.post(
+        "/api/interviews",
+        json={"role": "Frontend Developer", "difficulty": "beginner", "total_questions": 3},
+    )
+    iid = created.json()["interview"]["id"]
+    client.post(
+        f"/api/interviews/{iid}/turns",
+        json={
+            "answer_transcript": "I am Aarav, a final year student who loves building React apps and playing chess.",
+            "speech_metrics": sample_speech_metrics(),
+        },
+    )
+    completed = client.post(f"/api/interviews/{iid}/complete")
+    assert completed.status_code == 200
+    verified = completed.json()["verified_report"]
+    code = verified["verification_code"]
+    assert code.startswith("DOMI-")
+    app.dependency_overrides[get_current_user] = lambda: (_ for _ in ()).throw(AssertionError("Auth should not be called"))
+    public_res = client.get(f"/api/reports/verify/{code}")
+    assert public_res.status_code == 200
+    assert public_res.json()["verified"] is True
+    assert public_res.json()["role"] == "Frontend Developer"
+    store.verified_reports[code]["overall_score"] = 9.99
+    tampered_res = client.get(f"/api/reports/verify/{code}")
+    assert tampered_res.status_code == 200
+    assert tampered_res.json()["verified"] is False

@@ -41,3 +41,20 @@ body {
     scroll-behavior: auto !important;
   }
 }
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+  html,
+  body {
+    background: #ffffff !important;
+    color: #141413 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  section,
+  .print-keep {
+    break-inside: avoid;
+  }
+}

@@ -39,6 +39,15 @@ class BaseStore(ABC):
     @abstractmethod
     def update_turn(self, turn_id: str, updates: dict[str, Any]) -> dict[str, Any]:
         pass
+    @abstractmethod
+    def create_verified_report(self, record: dict[str, Any]) -> dict[str, Any]:
+        pass
+    @abstractmethod
+    def get_verified_report_by_interview(self, interview_id: str) -> Optional[dict[str, Any]]:
+        pass
+    @abstractmethod
+    def get_verified_report_by_code(self, verification_code: str) -> Optional[dict[str, Any]]:
+        pass
 class SupabaseStore(BaseStore):
     def __init__(self, client: Client) -> None:
         self.client = client
@@ -146,6 +155,27 @@ class SupabaseStore(BaseStore):
             .execute()
         )
         return res.data[0]
+    def create_verified_report(self, record: dict[str, Any]) -> dict[str, Any]:
+        res = self.client.table("verified_reports").insert(record).execute()
+        return res.data[0]
+    def get_verified_report_by_interview(self, interview_id: str) -> Optional[dict[str, Any]]:
+        res = (
+            self.client.table("verified_reports")
+            .select("*")
+            .eq("interview_id", interview_id)
+            .limit(1)
+            .execute()
+        )
+        return res.data[0] if res.data else None
+    def get_verified_report_by_code(self, verification_code: str) -> Optional[dict[str, Any]]:
+        res = (
+            self.client.table("verified_reports")
+            .select("*")
+            .eq("verification_code", verification_code)
+            .limit(1)
+            .execute()
+        )
+        return res.data[0] if res.data else None
 @lru_cache
 def _cached_supabase_client(url: str, key: str) -> Client:
     return create_client(url, key)

@@ -125,6 +125,13 @@ export default function LiveInterviewPage() {
     );
   }
   const activeQuestionNumber = currentTurn ? currentTurn.turn_index + 1 : turns.length;
+  const answeredCount = turns.filter((t) => Boolean(t.evaluation)).length;
+  const handleLeaveInterview = () => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    router.push("/dashboard");
+  };
   return (
     <AppShell>
       <div className="space-y-6">
@@ -137,13 +144,28 @@ export default function LiveInterviewPage() {
               1-on-1 Interview with Maya
             </h1>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setVoiceReadout((prev) => !prev)}
               className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-secondary hover:border-line-strong hover:text-ink-primary"
             >
               {voiceReadout ? "Maya voice: On" : "Maya voice: Off"}
+            </button>
+            <button
+              type="button"
+              disabled={answeredCount === 0 || finishing}
+              onClick={() => handleFinalize()}
+              className="rounded-lg border border-accent bg-accent-tint px-3 py-1.5 text-xs font-medium text-accent transition-colors hover:bg-accent hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              {finishing ? "Generating..." : `Generate statistics (${answeredCount})`}
+            </button>
+            <button
+              type="button"
+              onClick={handleLeaveInterview}
+              className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-secondary hover:border-line-strong hover:text-ink-primary"
+            >
+              Leave interview
             </button>
           </div>
         </div>
@@ -180,9 +202,6 @@ export default function LiveInterviewPage() {
                 </div>
                 <p className="mt-4 text-lg font-medium leading-relaxed text-ink-primary">
                   {currentTurn.question_text}
-                </p>
-                <p className="mt-4 border-t border-line pt-3 text-xs leading-relaxed text-ink-secondary">
-                  Speak naturally when Maya finishes. Pause for a couple of seconds when you finish your thought, and the conversation will move forward automatically.
                 </p>
               </section>
               {lastEvaluation && interview?.mode === "coaching" && (

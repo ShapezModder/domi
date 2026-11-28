@@ -6,9 +6,11 @@ import type {
   InterviewMode,
   InterviewSession,
   InterviewTurn,
+  PublicVerifiedReportResponse,
   ResumeJSON,
   SpeechMetrics,
   UserProfile,
+  VerifiedReportMeta,
 } from "./types";
 const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
 export class ApiError extends Error {
@@ -132,9 +134,15 @@ export async function completeInterview(
 ): Promise<{
   interview: InterviewSession;
   final_report: FinalReport;
+  verified_report?: VerifiedReportMeta | null;
   turns: InterviewTurn[];
 }> {
   return requestJson(`/api/interviews/${interviewId}/complete`, token, {
     method: "POST",
+  });
+}
+export async function verifyPublicReport(code: string): Promise<PublicVerifiedReportResponse> {
+  return requestJson(`/api/reports/verify/${encodeURIComponent(code)}`, null, {
+    method: "GET",
   });
 }

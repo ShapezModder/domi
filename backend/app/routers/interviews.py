@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, status
+from app.core.config import Settings, get_settings
 from app.core.database import BaseStore, get_store
 from app.core.security import AuthenticatedUser, get_current_user
 from app.schemas.models import InterviewCreateRequest, ResumeJSON, TurnSubmitRequest
@@ -20,6 +21,7 @@ from app.services.prompts import (
     build_final_report_messages,
     build_first_question_messages,
 )
+from app.services.report_signing import generate_verification_code, sign_report
 router = APIRouter(prefix="/api/interviews", tags=["interviews"])
 def _authorize_interview(store: BaseStore, interview_id: str, user_id: str) -> dict[str, Any]:
     interview = store.get_interview(interview_id)
@@ -102,10 +104,12 @@ async def get_interview(
     interview = _authorize_interview(store, interview_id, user["id"])
     turns = store.list_turns(interview_id)
     current_turn = next((t for t in turns if t.get("answer_transcript") is None), None)
+    verified_report = store.get_verified_report_by_interview(interview_id)
     return {
         "interview": interview,
         "current_turn": current_turn,
         "turns": turns,
+        "verified_report": verified_report,
     }
 @router.post("/{interview_id}/turns")
 async def submit_turn(
@@ -202,23 +206,73 @@ async def submit_turn(
         "current_turn": next_turn,
         "turns": all_turns,
     }
+def _ensure_verified_report(
+    store: BaseStore,
+    settings: Settings,
+    user: dict[str, Any],
+    interview: dict[str, Any],
+    report_dict: dict[str, Any],
+    questions_answered: int,
+    overall_score: float,
+) -> dict[str, Any]:
+    existing = store.get_verified_report_by_interview(interview["id"])
+    if existing:
+        return existing
+    issued_at = datetime.now(timezone.utc).isoformat()
+    code = generate_verification_code()
+    candidate_name = user.get("full_name") or user.get("email") or "Candidate"
+    signature = sign_report(
+        secret=settings.signing_key(),
+        verification_code=code,
+        interview_id=interview["id"],
+        candidate_name=candidate_name,
+        role=interview["role"],
+        overall_score=overall_score,
+        issued_at=issued_at,
+    )
+    return store.create_verified_report(
+        {
+            "verification_code": code,
+            "interview_id": interview["id"],
+            "user_id": user["id"],
+            "candidate_name": candidate_name,
+            "role": interview["role"],
+            "difficulty": interview["difficulty"],
+            "questions_answered": questions_answered,
+            "overall_score": overall_score,
+            "report_json": report_dict,
+            "signature": signature,
+            "issued_at": issued_at,
+        }
+    )
 @router.post("/{interview_id}/complete")
 async def complete_interview(
     interview_id: str,
     auth_user: AuthenticatedUser = Depends(get_current_user),
     store: BaseStore = Depends(get_store),
     groq: GroqService = Depends(get_groq_service),
+    settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     user = store.get_or_create_user(auth_user.firebase_uid, auth_user.email, auth_user.name)
     interview = _authorize_interview(store, interview_id, user["id"])
+    turns = store.list_turns(interview_id)
+    answered_turns = [t for t in turns if t.get("evaluation")]
     if interview["status"] == "completed" and interview.get("final_report"):
+        verified_report = _ensure_verified_report(
+            store=store,
+            settings=settings,
+            user=user,
+            interview=interview,
+            report_dict=interview["final_report"],
+            questions_answered=len(answered_turns),
+            overall_score=float(interview.get("overall_score") or 0.0),
+        )
         return {
             "interview": interview,
             "final_report": interview["final_report"],
-            "turns": store.list_turns(interview_id),
+            "verified_report": verified_report,
+            "turns": turns,
         }
-    turns = store.list_turns(interview_id)
-    answered_turns = [t for t in turns if t.get("evaluation")]
     if not answered_turns:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -248,17 +302,28 @@ async def complete_interview(
     )
     raw_report = await groq.complete_json(messages=messages, temperature=0.35, max_tokens=1100)
     final_report = normalize_final_report(raw_report, dim_averages, overall_score)
+    report_dict = final_report.model_dump()
     updated_interview = store.update_interview(
         interview_id,
         {
             "status": "completed",
-            "final_report": final_report.model_dump(),
+            "final_report": report_dict,
             "overall_score": overall_score,
             "completed_at": datetime.now(timezone.utc).isoformat(),
         },
     )
+    verified_report = _ensure_verified_report(
+        store=store,
+        settings=settings,
+        user=user,
+        interview=updated_interview,
+        report_dict=report_dict,
+        questions_answered=len(answered_turns),
+        overall_score=overall_score,
+    )
     return {
         "interview": updated_interview,
-        "final_report": final_report.model_dump(),
+        "final_report": report_dict,
+        "verified_report": verified_report,
         "turns": turns,
     }

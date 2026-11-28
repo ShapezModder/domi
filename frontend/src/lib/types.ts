@@ -119,8 +119,33 @@ export interface InterviewSession {
   started_at: string;
   completed_at: string | null;
 }
+export interface VerifiedReportMeta {
+  id: string;
+  verification_code: string;
+  interview_id: string;
+  candidate_name: string;
+  role: string;
+  difficulty: string;
+  questions_answered: number;
+  overall_score: number;
+  issued_at: string;
+  signature: string;
+}
+export interface PublicVerifiedReportResponse {
+  verified: boolean;
+  verification_code: string;
+  candidate_name: string;
+  role: string;
+  difficulty: string;
+  questions_answered: number;
+  overall_score: number;
+  issued_at: string;
+  signature: string;
+  report: FinalReport;
+}
 export interface InterviewDetailResponse {
   interview: InterviewSession;
   current_turn: InterviewTurn | null;
   turns: InterviewTurn[];
+  verified_report?: VerifiedReportMeta | null;
 }

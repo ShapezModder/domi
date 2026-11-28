@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "r
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { FormSkeleton } from "@/components/PageSkeleton";
-import { fetchProfile, normalizeResume, pingHealth, updateProfile } from "@/lib/api";
+import { checkUsernameAvailable, fetchProfile, normalizeResume, pingHealth, updateProfile } from "@/lib/api";
 import { getCachedProfile, setCachedProfile, updateCachedResume } from "@/lib/dataCache";
 import { ROLES, type DifficultyLevel, type SocialLink } from "@/lib/types";
 async function resizeAvatarToDataUrl(file: File): Promise<string> {
@@ -29,6 +29,7 @@ export default function ProfilePage() {
   const ocrWorkerRef = useRef<Worker | null>(null);
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
+  const [usernameStatus, setUsernameStatus] = useState<"idle" | "checking" | "available" | "taken">("idle");
   const [phone, setPhone] = useState("");
   const [institution, setInstitution] = useState("");
   const [degree, setDegree] = useState("");
@@ -142,6 +143,29 @@ export default function ProfilePage() {
       active = false;
     };
   }, [loading, user, getIdToken, router]);
+  useEffect(() => {
+    const cleaned = username.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+    if (cleaned.length < 3) {
+      setUsernameStatus("idle");
+      return;
+    }
+    let active = true;
+    setUsernameStatus("checking");
+    const timer = window.setTimeout(async () => {
+      try {
+        const token = await getIdToken();
+        if (!token || !active) return;
+        const res = await checkUsernameAvailable(token, cleaned);
+        if (active) setUsernameStatus(res.available ? "available" : "taken");
+      } catch {
+        if (active) setUsernameStatus("idle");
+      }
+    }, 300);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [username, getIdToken]);
   const toggleRole = (role: string) => {
     setPreferredRoles((prev) =>
       prev.includes(role) ? prev.filter((r) => r !== role) : prev.length < 4 ? [...prev, role] : prev
@@ -343,16 +367,24 @@ export default function ProfilePage() {
                   </div>
                   <div>
                     <label htmlFor="prof-username" className="block text-xs font-medium text-ink-secondary">
-                      Public handle
+                      Public handle (unique)
                     </label>
                     <input
                       id="prof-username"
                       type="text"
+                      required
+                      minLength={3}
                       value={username}
                       onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
                       placeholder="aarav-sharma"
                       className="mt-1.5 h-10 w-full rounded-xl border border-line bg-inset px-3 font-mono text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
                     />
+                    {usernameStatus === "available" && (
+                      <p className="mt-1 text-[11px] font-medium text-status-pass">Available</p>
+                    )}
+                    {usernameStatus === "taken" && (
+                      <p className="mt-1 text-[11px] font-medium text-status-fail">Already taken</p>
+                    )}
                   </div>
                   <div>
                     <label htmlFor="prof-phone" className="block text-xs font-medium text-ink-secondary">
@@ -541,7 +573,7 @@ export default function ProfilePage() {
               <div className="flex justify-end">
                 <button
                   type="submit"
-                  disabled={saving || resumeBusy}
+                  disabled={saving || resumeBusy || usernameStatus === "taken"}
                   className="fy-primary inline-flex h-11 items-center justify-center rounded-full px-7 text-sm font-medium transition-opacity disabled:opacity-50"
                 >
                   {saving ? "Saving..." : "Save Profile"}

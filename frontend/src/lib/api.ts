@@ -67,6 +67,14 @@ export async function fetchPublicProfile(username: string): Promise<PublicProfil
     method: "GET",
   });
 }
+export async function checkUsernameAvailable(
+  token: string,
+  username: string
+): Promise<{ username: string; available: boolean; reason?: string }> {
+  return requestJson(`/api/profile/username-available?username=${encodeURIComponent(username)}`, token, {
+    method: "GET",
+  });
+}
 export async function updateProfile(
   token: string,
   payload: {

@@ -110,7 +110,9 @@ export default function DashboardPage() {
   const needsOnboarding = Boolean(profile && !profile.onboarding_completed);
   return (
     <AppShell>
-      {needsOnboarding && profile && (
+      {busy && !profile ? (
+        <DashboardSkeleton />
+      ) : needsOnboarding && profile ? (
         <OnboardingWizard
           profile={profile}
           getIdToken={getIdToken}
@@ -122,9 +124,6 @@ export default function DashboardPage() {
             }
           }}
         />
-      )}
-      {busy && !profile ? (
-        <DashboardSkeleton />
       ) : (
         <div className="space-y-5">
           <div className="flex flex-wrap items-end justify-between gap-4">

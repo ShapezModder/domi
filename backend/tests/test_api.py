@@ -584,3 +584,30 @@ def test_t12_public_profile_social_links_and_privacy(test_env):
     assert len(body["social_links"]) == 2
     assert "email" not in body
     assert "phone" not in body
+def test_t13_unique_username_conflict_and_availability_check(test_env):
+    client, _, _, active_user = test_env
+    first = client.put(
+        "/api/profile",
+        json={
+            "full_name": "Aarav Sharma",
+            "username": "aarav-sharma",
+            "phone": "+91 9999999999",
+        },
+    )
+    assert first.status_code == 200
+    owner_check = client.get("/api/profile/username-available?username=aarav-sharma")
+    assert owner_check.status_code == 200
+    assert owner_check.json()["available"] is True
+    active_user["user"] = AuthenticatedUser(firebase_uid="stu-2", email="stu2@uni.edu", name="Aarav Two")
+    other_check = client.get("/api/profile/username-available?username=Aarav-Sharma")
+    assert other_check.status_code == 200
+    assert other_check.json()["available"] is False
+    conflict = client.put(
+        "/api/profile",
+        json={
+            "full_name": "Aarav Two",
+            "username": "Aarav-Sharma",
+            "phone": "+91 8888888888",
+        },
+    )
+    assert conflict.status_code == 409

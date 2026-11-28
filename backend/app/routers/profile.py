@@ -1,9 +1,23 @@
 from typing import Any
-from fastapi import APIRouter, Depends, HTTPException, status
+import re
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.core.database import BaseStore, get_store
 from app.core.security import AuthenticatedUser, get_current_user
 from app.schemas.models import ProfileUpdateRequest
 router = APIRouter(prefix="/api/profile", tags=["profile"])
+@router.get("/username-available")
+async def check_username_available(
+    username: str = Query(min_length=3, max_length=40),
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    store: BaseStore = Depends(get_store),
+) -> dict[str, Any]:
+    cleaned = re.sub(r"[^a-z0-9-]+", "-", username.strip().lower()).strip("-")
+    if len(cleaned) < 3:
+        return {"username": cleaned, "available": False, "reason": "Must be at least 3 characters"}
+    me = store.get_or_create_user(auth_user.firebase_uid, auth_user.email, auth_user.name)
+    existing = store.get_user_by_username(cleaned)
+    available = existing is None or existing["id"] == me["id"]
+    return {"username": cleaned, "available": available}
 @router.get("/public/{username}")
 async def get_public_profile(
     username: str,
@@ -73,10 +87,18 @@ async def update_profile(
         if existing_owner and existing_owner["id"] != user["id"]:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="This profile handle is already taken",
+                detail="This username is already taken. Please choose another.",
             )
         updates["username"] = body.username
     if body.onboarding_completed is not None:
         updates["onboarding_completed"] = body.onboarding_completed
-    updated = store.update_user_profile(user["id"], updates)
+    try:
+        updated = store.update_user_profile(user["id"], updates)
+    except Exception as exc:
+        if "duplicate" in str(exc).lower() or "unique" in str(exc).lower():
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This username is already taken. Please choose another.",
+            )
+        raise
     return {"user": updated}

@@ -189,9 +189,12 @@ export default function InterviewSetupPage() {
       setStarting(false);
     }
   };
+  const needsOnboarding = Boolean(profile && !profile.onboarding_completed);
   return (
     <AppShell>
-      {profile && !profile.onboarding_completed && (
+      {initializing ? (
+        <FormSkeleton />
+      ) : needsOnboarding && profile ? (
         <OnboardingWizard
           profile={profile}
           getIdToken={getIdToken}
@@ -210,12 +213,8 @@ export default function InterviewSetupPage() {
             }
           }}
         />
-      )}
-      <div className="space-y-5">
-        {initializing ? (
-          <FormSkeleton />
-        ) : (
-          <>
+      ) : (
+        <div className="space-y-5">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
                 <h1 className="text-2xl font-semibold tracking-tight text-ink-primary sm:text-[28px]">
@@ -443,9 +442,8 @@ export default function InterviewSetupPage() {
                 </section>
               </div>
             </form>
-          </>
-        )}
-      </div>
+        </div>
+      )}
     </AppShell>
   );
 }

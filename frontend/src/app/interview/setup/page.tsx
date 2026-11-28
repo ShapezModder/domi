@@ -3,13 +3,15 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
+import { OnboardingWizard } from "@/components/OnboardingWizard";
 import { createInterview, fetchProfile, normalizeResume, pingHealth } from "@/lib/api";
 import { EMPTY_RESUME, heuristicParseResumeText } from "@/lib/resumeParser";
-import { ROLES, SUGGESTED_INTERESTS, type DifficultyLevel, type InterviewMode, type ResumeJSON } from "@/lib/types";
+import { ROLES, SUGGESTED_INTERESTS, type DifficultyLevel, type InterviewMode, type ResumeJSON, type UserProfile } from "@/lib/types";
 export default function InterviewSetupPage() {
   const router = useRouter();
   const { user, loading, getIdToken } = useAuth();
   const ocrWorkerRef = useRef<Worker | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
   const [role, setRole] = useState<string>(ROLES[0]);
   const [difficulty, setDifficulty] = useState<DifficultyLevel>("intermediate");
   const [mode, setMode] = useState<InterviewMode>("coaching");
@@ -17,15 +19,13 @@ export default function InterviewSetupPage() {
   const [interests, setInterests] = useState<string[]>(["Web Performance", "System Design"]);
   const [customInterest, setCustomInterest] = useState("");
   const [resumeJson, setResumeJson] = useState<ResumeJSON>(EMPTY_RESUME);
-  const [skillsText, setSkillsText] = useState("");
-  const [hobbiesText, setHobbiesText] = useState("");
+  const [hasSavedResume, setHasSavedResume] = useState(false);
   const [ocrStatus, setOcrStatus] = useState<"idle" | "running" | "done" | "error">("idle");
   const [ocrDetail, setOcrDetail] = useState("");
-  const [backendAwake, setBackendAwake] = useState<boolean | null>(null);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
-    pingHealth().then((ok) => setBackendAwake(ok));
+    pingHealth();
   }, []);
   useEffect(() => {
     if (!loading && !user) {
@@ -40,6 +40,7 @@ export default function InterviewSetupPage() {
         if (!token) return;
         const prof = await fetchProfile(token);
         if (!active) return;
+        setProfile(prof.user);
         if (prof.user.preferred_roles?.length && ROLES.includes(prof.user.preferred_roles[0] as (typeof ROLES)[number])) {
           setRole(prof.user.preferred_roles[0]);
         }
@@ -47,11 +48,8 @@ export default function InterviewSetupPage() {
           setDifficulty(prof.user.experience_level);
         }
         if (prof.latest_resume?.parsed_json) {
-          const prev = prof.latest_resume.parsed_json;
-          setResumeJson(prev);
-          setSkillsText((prev.skills || []).join(", "));
-          setHobbiesText((prev.interests_and_hobbies || []).join(", "));
-          setOcrDetail("Loaded your last parsed resume. Upload a new file anytime to replace it.");
+          setResumeJson(prof.latest_resume.parsed_json);
+          setHasSavedResume(true);
         }
       } catch {
       }
@@ -65,41 +63,35 @@ export default function InterviewSetupPage() {
     ocrWorkerRef.current = worker;
     worker.onmessage = async (event: MessageEvent) => {
       const data = event.data as { type: string; status?: string; text?: string; error?: string };
-      if (data.type === "progress") {
-        setOcrDetail(data.status || "Running OCRia-nano-1 on device...");
-        return;
-      }
       if (data.type === "result") {
         const extractedText = (data.text || "").trim();
-        if (!extractedText) {
+        if (extractedText.length < 30) {
           setOcrStatus("error");
           setOcrDetail("No readable text found in this document.");
           return;
         }
-        const heuristic = heuristicParseResumeText(extractedText);
-        setResumeJson(heuristic);
-        setSkillsText(heuristic.skills.join(", "));
-        setHobbiesText(heuristic.interests_and_hobbies.join(", "));
-        setOcrDetail("Structuring extracted sections...");
         try {
           const token = await getIdToken();
           if (token) {
             const normalized = await normalizeResume(token, extractedText, "ocria-nano-1");
             setResumeJson(normalized.parsed_json);
-            setSkillsText((normalized.parsed_json.skills || []).join(", "));
-            setHobbiesText((normalized.parsed_json.interests_and_hobbies || []).join(", "));
+          } else {
+            setResumeJson(heuristicParseResumeText(extractedText));
           }
+          setHasSavedResume(true);
           setOcrStatus("done");
-          setOcrDetail("Resume parsed locally via OCRia-nano-1 and ready for review.");
+          setOcrDetail("New resume saved and replaced your previous resume.");
         } catch {
+          setResumeJson(heuristicParseResumeText(extractedText));
+          setHasSavedResume(true);
           setOcrStatus("done");
-          setOcrDetail("Resume parsed locally on your device. Review and edit fields below.");
+          setOcrDetail("Resume updated locally for this session.");
         }
         return;
       }
       if (data.type === "error") {
         setOcrStatus("error");
-        setOcrDetail(data.error || "Edge OCR failed on this file.");
+        setOcrDetail(data.error || "Could not process this file.");
       }
     };
     return () => {
@@ -116,28 +108,30 @@ export default function InterviewSetupPage() {
       return;
     }
     if (file.type === "text/plain" || file.name.toLowerCase().endsWith(".txt")) {
-      const txt = await file.text();
-      const parsed = heuristicParseResumeText(txt);
-      setResumeJson(parsed);
-      setSkillsText(parsed.skills.join(", "));
-      setHobbiesText(parsed.interests_and_hobbies.join(", "));
-      setOcrStatus("done");
-      setOcrDetail("Text resume loaded locally.");
+      setOcrStatus("running");
+      try {
+        const txt = await file.text();
+        const token = await getIdToken();
+        if (token) {
+          const normalized = await normalizeResume(token, txt, "ocria-nano-1");
+          setResumeJson(normalized.parsed_json);
+        } else {
+          setResumeJson(heuristicParseResumeText(txt));
+        }
+        setHasSavedResume(true);
+        setOcrStatus("done");
+        setOcrDetail("New resume saved and replaced your previous resume.");
+      } catch {
+        setOcrStatus("error");
+        setOcrDetail("Could not process text resume.");
+      }
       return;
     }
     if (!ocrWorkerRef.current) return;
     setOcrStatus("running");
-    setOcrDetail("Initializing OCRia-nano-1 on your device...");
+    setOcrDetail("Updating your saved resume...");
     const buffer = await file.arrayBuffer();
-    ocrWorkerRef.current.postMessage(
-      {
-        type: "parse",
-        fileName: file.name,
-        mimeType: file.type,
-        bytes: buffer,
-      },
-      [buffer]
-    );
+    ocrWorkerRef.current.postMessage({ type: "parse", bytes: buffer }, [buffer]);
   };
   const toggleInterest = (item: string) => {
     setInterests((prev) =>
@@ -157,26 +151,13 @@ export default function InterviewSetupPage() {
     try {
       const token = await getIdToken();
       if (!token) throw new Error("Session expired. Please sign in again.");
-      const preparedResume: ResumeJSON = {
-        ...resumeJson,
-        skills: skillsText
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean)
-          .slice(0, 30),
-        interests_and_hobbies: hobbiesText
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean)
-          .slice(0, 15),
-      };
       const created = await createInterview(token, {
         role,
         difficulty,
         interests,
         mode,
         total_questions: totalQuestions,
-        resume_json: preparedResume,
+        resume_json: resumeJson,
       });
       router.push(`/interview/${created.interview.id}`);
     } catch (err) {
@@ -186,21 +167,33 @@ export default function InterviewSetupPage() {
   };
   return (
     <AppShell>
+      {profile && !profile.onboarding_completed && (
+        <OnboardingWizard
+          profile={profile}
+          getIdToken={getIdToken}
+          onCompleted={async (updated) => {
+            setProfile(updated);
+            try {
+              const token = await getIdToken();
+              if (!token) return;
+              const prof = await fetchProfile(token);
+              if (prof.latest_resume?.parsed_json) {
+                setResumeJson(prof.latest_resume.parsed_json);
+                setHasSavedResume(true);
+              }
+            } catch {
+            }
+          }}
+        />
+      )}
       <div className="mx-auto max-w-4xl space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-ink-primary">
-              Configure your interview
-            </h1>
-            <p className="mt-1 text-sm text-ink-secondary">
-              Customize your target role, interests, and resume details before entering the interview room.
-            </p>
-          </div>
-          {backendAwake === false && (
-            <span className="rounded-md border border-line bg-surface px-3 py-1.5 text-xs text-ink-secondary">
-              Waking interview engine...
-            </span>
-          )}
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink-primary">
+            Configure your interview
+          </h1>
+          <p className="mt-1 text-sm text-ink-secondary">
+            Your saved profile and resume are loaded automatically. Pick your target role and interests to begin.
+          </p>
         </div>
         <form onSubmit={handleStart} className="space-y-6">
           <section className="rounded-xl border border-line bg-surface p-6">
@@ -264,7 +257,7 @@ export default function InterviewSetupPage() {
                   onChange={(e) => setMode(e.target.value as InterviewMode)}
                   className="mt-1.5 h-10 w-full rounded-lg border border-line bg-inset/50 px-3 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
                 >
-                  <option value="coaching">Coaching mode (Feedback after every answer)</option>
+                  <option value="coaching">Coaching mode (Feedback available per turn)</option>
                   <option value="exam">Realistic mode (Feedback in final report)</option>
                 </select>
               </div>
@@ -317,15 +310,25 @@ export default function InterviewSetupPage() {
             </div>
           </section>
           <section className="rounded-xl border border-line bg-surface p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-semibold text-ink-primary">Resume extraction (on-device)</h2>
+                <h2 className="text-base font-semibold text-ink-primary">
+                  {hasSavedResume ? "Saved resume ready" : "Upload your resume"}
+                </h2>
                 <p className="mt-1 text-sm text-ink-secondary">
-                  Upload your PDF or text resume. OCRia-nano-1 extracts your projects, skills, and hobbies locally in your browser.
+                  {hasSavedResume
+                    ? "Your saved resume will be used automatically. Upload a new file only if you want to replace it."
+                    : "Upload your resume so domi can tailor questions to your background."}
                 </p>
               </div>
               <label className="cursor-pointer rounded-lg border border-line bg-canvas px-4 py-2 text-xs font-medium text-ink-primary transition-colors hover:border-line-strong hover:bg-inset">
-                <span>{ocrStatus === "running" ? "Scanning..." : "Upload resume"}</span>
+                <span>
+                  {ocrStatus === "running"
+                    ? "Updating..."
+                    : hasSavedResume
+                    ? "Replace resume"
+                    : "Upload resume"}
+                </span>
                 <input
                   type="file"
                   accept=".pdf,.png,.jpg,.jpeg,.txt,application/pdf,image/png,image/jpeg,text/plain"
@@ -345,73 +348,6 @@ export default function InterviewSetupPage() {
               >
                 {ocrDetail}
               </p>
-            )}
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label htmlFor="res-summary" className="block text-xs font-medium text-ink-secondary">
-                  Candidate summary
-                </label>
-                <textarea
-                  id="res-summary"
-                  rows={2}
-                  value={resumeJson.summary}
-                  onChange={(e) => setResumeJson({ ...resumeJson, summary: e.target.value })}
-                  placeholder="Brief background extracted from your resume"
-                  className="mt-1.5 w-full rounded-lg border border-line bg-inset/50 p-3 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
-                />
-              </div>
-              <div>
-                <label htmlFor="res-skills" className="block text-xs font-medium text-ink-secondary">
-                  Skills (comma-separated)
-                </label>
-                <input
-                  id="res-skills"
-                  type="text"
-                  value={skillsText}
-                  onChange={(e) => setSkillsText(e.target.value)}
-                  placeholder="React, TypeScript, FastAPI, PostgreSQL"
-                  className="mt-1.5 h-10 w-full rounded-lg border border-line bg-inset/50 px-3 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
-                />
-              </div>
-              <div>
-                <label htmlFor="res-hobbies" className="block text-xs font-medium text-ink-secondary">
-                  Hobbies & extracurriculars (comma-separated)
-                </label>
-                <input
-                  id="res-hobbies"
-                  type="text"
-                  value={hobbiesText}
-                  onChange={(e) => setHobbiesText(e.target.value)}
-                  placeholder="Open source, Chess, Robotics club"
-                  className="mt-1.5 h-10 w-full rounded-lg border border-line bg-inset/50 px-3 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label htmlFor="res-education" className="block text-xs font-medium text-ink-secondary">
-                  Education
-                </label>
-                <input
-                  id="res-education"
-                  type="text"
-                  value={resumeJson.education}
-                  onChange={(e) => setResumeJson({ ...resumeJson, education: e.target.value })}
-                  placeholder="B.Tech CSE, 2027"
-                  className="mt-1.5 h-10 w-full rounded-lg border border-line bg-inset/50 px-3 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
-                />
-              </div>
-            </div>
-            {resumeJson.projects.length > 0 && (
-              <div className="mt-4 rounded-lg border border-line bg-canvas p-3.5">
-                <p className="text-xs font-medium text-ink-secondary">Extracted projects ({resumeJson.projects.length})</p>
-                <ul className="mt-2 space-y-1.5 text-xs text-ink-primary">
-                  {resumeJson.projects.map((proj, idx) => (
-                    <li key={idx}>
-                      <span className="font-semibold">{proj.name}</span>
-                      {proj.highlights ? ` — ${proj.highlights}` : ""}
-                    </li>
-                  ))}
-                </ul>
-              </div>
             )}
           </section>
           {error && (

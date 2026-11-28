@@ -25,12 +25,14 @@ export interface UserProfile {
   firebase_uid: string;
   email: string;
   full_name: string;
+  phone: string;
   institution: string;
   degree: string;
   graduation_year: number | null;
   preferred_roles: string[];
   experience_level: DifficultyLevel;
   bio: string;
+  onboarding_completed: boolean;
 }
 export interface ResumeProject {
   name: string;

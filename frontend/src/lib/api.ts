@@ -64,12 +64,14 @@ export async function updateProfile(
   token: string,
   payload: {
     full_name: string;
+    phone: string;
     institution: string;
     degree: string;
     graduation_year: number | null;
     preferred_roles: string[];
     experience_level: DifficultyLevel;
     bio: string;
+    onboarding_completed?: boolean;
   }
 ): Promise<{ user: UserProfile }> {
   return requestJson("/api/profile", token, {

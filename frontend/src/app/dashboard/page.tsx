@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
+import { OnboardingWizard } from "@/components/OnboardingWizard";
 import { fetchProfile, listInterviews, pingHealth } from "@/lib/api";
 import type { InterviewSession, UserProfile } from "@/lib/types";
 export default function DashboardPage() {
@@ -46,9 +47,16 @@ export default function DashboardPage() {
     completed.length > 0
       ? (completed.reduce((sum, item) => sum + Number(item.overall_score || 0), 0) / completed.length).toFixed(1)
       : "—";
-  const needsOnboarding = profile && !profile.institution && !profile.degree;
+  const needsOnboarding = Boolean(profile && !profile.onboarding_completed);
   return (
     <AppShell>
+      {needsOnboarding && profile && (
+        <OnboardingWizard
+          profile={profile}
+          getIdToken={getIdToken}
+          onCompleted={(updated) => setProfile(updated)}
+        />
+      )}
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -66,19 +74,6 @@ export default function DashboardPage() {
             Start mock interview
           </Link>
         </div>
-        {needsOnboarding && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-accent-tint/60 p-4">
-            <p className="text-sm text-ink-primary">
-              Complete your student profile so domi remembers your degree, graduation year, and target roles.
-            </p>
-            <Link
-              href="/profile"
-              className="rounded-lg border border-accent bg-surface px-3.5 py-1.5 text-xs font-medium text-accent hover:bg-accent-tint"
-            >
-              Complete profile
-            </Link>
-          </div>
-        )}
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="rounded-xl border border-line bg-surface p-5">
             <p className="text-xs font-medium uppercase tracking-wider text-ink-muted">Completed sessions</p>

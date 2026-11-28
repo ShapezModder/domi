@@ -83,6 +83,22 @@ class SupabaseStore(BaseStore):
         )
         return updated.data[0]
     def save_resume_profile(self, user_id: str, parsed_json: dict[str, Any], ocr_engine: str) -> dict[str, Any]:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        existing = self.get_latest_resume_profile(user_id)
+        if existing:
+            updated = (
+                self.client.table("resume_profiles")
+                .update(
+                    {
+                        "parsed_json": parsed_json,
+                        "ocr_engine": ocr_engine,
+                        "updated_at": now_iso,
+                    }
+                )
+                .eq("user_id", user_id)
+                .execute()
+            )
+            return updated.data[0]
         created = (
             self.client.table("resume_profiles")
             .insert(
@@ -90,6 +106,7 @@ class SupabaseStore(BaseStore):
                     "user_id": user_id,
                     "parsed_json": parsed_json,
                     "ocr_engine": ocr_engine,
+                    "updated_at": now_iso,
                 }
             )
             .execute()

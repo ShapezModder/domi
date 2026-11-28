@@ -30,16 +30,17 @@ async def update_profile(
         email=auth_user.email,
         full_name=auth_user.name,
     )
-    updated = store.update_user_profile(
-        user["id"],
-        {
-            "full_name": body.full_name,
-            "institution": body.institution,
-            "degree": body.degree,
-            "graduation_year": body.graduation_year,
-            "preferred_roles": body.preferred_roles,
-            "experience_level": body.experience_level,
-            "bio": body.bio,
-        },
-    )
+    updates: dict[str, Any] = {
+        "full_name": body.full_name,
+        "phone": body.phone,
+        "institution": body.institution,
+        "degree": body.degree,
+        "graduation_year": body.graduation_year,
+        "preferred_roles": body.preferred_roles,
+        "experience_level": body.experience_level,
+        "bio": body.bio,
+    }
+    if body.onboarding_completed is not None:
+        updates["onboarding_completed"] = body.onboarding_completed
+    updated = store.update_user_profile(user["id"], updates)
     return {"user": updated}

@@ -14,13 +14,15 @@ ALLOWED_ROLES = [
 ]
 class ProfileUpdateRequest(BaseModel):
     full_name: str = Field(min_length=1, max_length=120)
+    phone: str = Field(default="", max_length=32)
     institution: str = Field(default="", max_length=160)
     degree: str = Field(default="", max_length=120)
     graduation_year: Optional[int] = Field(default=None, ge=1990, le=2035)
     preferred_roles: list[str] = Field(default_factory=list, max_length=8)
     experience_level: DifficultyLevel = "beginner"
     bio: str = Field(default="", max_length=600)
-    @field_validator("full_name", "institution", "degree", "bio")
+    onboarding_completed: Optional[bool] = None
+    @field_validator("full_name", "phone", "institution", "degree", "bio")
     @classmethod
     def strip_text(cls, value: str) -> str:
         return value.strip()

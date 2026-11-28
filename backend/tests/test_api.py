@@ -27,12 +27,14 @@ class InMemoryStore(BaseStore):
             "firebase_uid": firebase_uid,
             "email": email,
             "full_name": full_name,
+            "phone": "",
             "institution": "",
             "degree": "",
             "graduation_year": None,
             "preferred_roles": [],
             "experience_level": "beginner",
             "bio": "",
+            "onboarding_completed": False,
             "created_at": datetime.now(timezone.utc).isoformat(),
             "updated_at": datetime.now(timezone.utc).isoformat(),
         }
@@ -42,6 +44,11 @@ class InMemoryStore(BaseStore):
         self.users[user_id].update(payload)
         return self.users[user_id]
     def save_resume_profile(self, user_id: str, parsed_json: dict[str, Any], ocr_engine: str) -> dict[str, Any]:
+        existing = self.get_latest_resume_profile(user_id)
+        if existing:
+            existing["parsed_json"] = parsed_json
+            existing["ocr_engine"] = ocr_engine
+            return existing
         rid = str(uuid.uuid4())
         row = {
             "id": rid,
@@ -509,3 +516,32 @@ def test_t10_verified_report_public_qr_and_tamper_detection(test_env):
     tampered_res = client.get(f"/api/reports/verify/{code}")
     assert tampered_res.status_code == 200
     assert tampered_res.json()["verified"] is False
+def test_t11_onboarding_profile_and_resume_override(test_env):
+    client, store, fake_groq, _ = test_env
+    prof_res = client.put(
+        "/api/profile",
+        json={
+            "full_name": "Aarav Sharma",
+            "phone": "+91 9876543210",
+            "institution": "NIT Delhi",
+            "degree": "B.Tech CSE",
+            "graduation_year": 2027,
+            "preferred_roles": ["Full Stack Developer"],
+            "experience_level": "intermediate",
+            "onboarding_completed": True,
+        },
+    )
+    assert prof_res.status_code == 200
+    assert prof_res.json()["user"]["phone"] == "+91 9876543210"
+    assert prof_res.json()["user"]["onboarding_completed"] is True
+    fake_groq.responses = [
+        {"summary": "First resume", "skills": ["React"], "projects": [], "experience": [], "interests_and_hobbies": [], "education": ""},
+        {"summary": "Updated resume", "skills": ["Next.js", "FastAPI"], "projects": [], "experience": [], "interests_and_hobbies": [], "education": ""},
+    ]
+    r1 = client.post("/api/resume/normalize", json={"raw_text": "First resume text with React skills and projects"})
+    assert r1.status_code == 200
+    r2 = client.post("/api/resume/normalize", json={"raw_text": "Second resume text with Next.js and FastAPI skills"})
+    assert r2.status_code == 200
+    assert len(store.resumes) == 1
+    latest = client.get("/api/profile").json()["latest_resume"]
+    assert latest["parsed_json"]["skills"] == ["Next.js", "FastAPI"]

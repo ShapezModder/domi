@@ -1,0 +1,49 @@
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from pydantic import BaseModel, Field
+from app.core.config import Settings, get_settings
+from app.core.security import AuthenticatedUser, get_current_user
+router = APIRouter(prefix="/api/tts", tags=["tts"])
+class TtsRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=1200)
+@router.post("")
+async def synthesize_speech(
+    body: TtsRequest,
+    _auth_user: AuthenticatedUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    api_key = settings.groq_tts_api_key or settings.groq_api_key
+    if not api_key:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="TTS service is not configured",
+        )
+    payload = {
+        "model": settings.groq_tts_model,
+        "voice": settings.groq_tts_voice,
+        "input": body.text.strip(),
+        "response_format": "wav",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            upstream = await client.post(
+                "https://api.groq.com/openai/v1/audio/speech",
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                },
+                json=payload,
+            )
+        if upstream.status_code != 200:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Upstream TTS error ({upstream.status_code})",
+            )
+        return Response(content=upstream.content, media_type="audio/wav")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="TTS generation failed",
+        )

@@ -5,7 +5,9 @@ import { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { OnboardingWizard } from "@/components/OnboardingWizard";
+import { DashboardSkeleton } from "@/components/PageSkeleton";
 import { fetchProfile, listInterviews, pingHealth } from "@/lib/api";
+import { getCachedInterviews, getCachedProfile, setCachedInterviews, setCachedProfile } from "@/lib/dataCache";
 import type { InterviewSession, UserProfile } from "@/lib/types";
 export default function DashboardPage() {
   const router = useRouter();
@@ -24,6 +26,16 @@ export default function DashboardPage() {
     }
     if (!user) return;
     let active = true;
+    const cachedProf = getCachedProfile(user.uid);
+    const cachedList = getCachedInterviews(user.uid);
+    if (cachedProf) {
+      setProfile(cachedProf.user);
+      setBusy(false);
+    }
+    if (cachedList) {
+      setInterviews(cachedList);
+      setBusy(false);
+    }
     (async () => {
       try {
         const token = await getIdToken();
@@ -32,8 +44,10 @@ export default function DashboardPage() {
         if (!active) return;
         setProfile(profRes.user);
         setInterviews(listRes.interviews);
+        setCachedProfile(user.uid, profRes.user, profRes.latest_resume?.parsed_json || null);
+        setCachedInterviews(user.uid, listRes.interviews);
       } catch (err) {
-        if (active) setError(err instanceof Error ? err.message : "Failed to load dashboard");
+        if (active && !cachedProf) setError(err instanceof Error ? err.message : "Failed to load dashboard");
       } finally {
         if (active) setBusy(false);
       }
@@ -54,9 +68,17 @@ export default function DashboardPage() {
         <OnboardingWizard
           profile={profile}
           getIdToken={getIdToken}
-          onCompleted={(updated) => setProfile(updated)}
+          onCompleted={(updated) => {
+            setProfile(updated);
+            if (user) {
+              setCachedProfile(user.uid, updated, getCachedProfile(user.uid)?.latestResume || null);
+            }
+          }}
         />
       )}
+      {busy && !profile ? (
+        <DashboardSkeleton />
+      ) : (
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -194,6 +216,7 @@ export default function DashboardPage() {
           )}
         </section>
       </div>
+      )}
     </AppShell>
   );
 }

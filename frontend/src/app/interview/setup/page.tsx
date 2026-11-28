@@ -4,7 +4,9 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "r
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { OnboardingWizard } from "@/components/OnboardingWizard";
+import { FormSkeleton } from "@/components/PageSkeleton";
 import { createInterview, fetchProfile, normalizeResume, pingHealth } from "@/lib/api";
+import { getCachedProfile, setCachedProfile, updateCachedResume } from "@/lib/dataCache";
 import { EMPTY_RESUME, heuristicParseResumeText } from "@/lib/resumeParser";
 import { ROLES, SUGGESTED_INTERESTS, type DifficultyLevel, type InterviewMode, type ResumeJSON, type UserProfile } from "@/lib/types";
 export default function InterviewSetupPage() {
@@ -22,6 +24,7 @@ export default function InterviewSetupPage() {
   const [hasSavedResume, setHasSavedResume] = useState(false);
   const [ocrStatus, setOcrStatus] = useState<"idle" | "running" | "done" | "error">("idle");
   const [ocrDetail, setOcrDetail] = useState("");
+  const [initializing, setInitializing] = useState(true);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -34,6 +37,21 @@ export default function InterviewSetupPage() {
     }
     if (!user) return;
     let active = true;
+    const cached = getCachedProfile(user.uid);
+    if (cached) {
+      setProfile(cached.user);
+      if (cached.user.preferred_roles?.length && ROLES.includes(cached.user.preferred_roles[0] as (typeof ROLES)[number])) {
+        setRole(cached.user.preferred_roles[0]);
+      }
+      if (cached.user.experience_level) {
+        setDifficulty(cached.user.experience_level);
+      }
+      if (cached.latestResume) {
+        setResumeJson(cached.latestResume);
+        setHasSavedResume(true);
+      }
+      setInitializing(false);
+    }
     (async () => {
       try {
         const token = await getIdToken();
@@ -51,7 +69,10 @@ export default function InterviewSetupPage() {
           setResumeJson(prof.latest_resume.parsed_json);
           setHasSavedResume(true);
         }
+        setCachedProfile(user.uid, prof.user, prof.latest_resume?.parsed_json || null);
       } catch {
+      } finally {
+        if (active) setInitializing(false);
       }
     })();
     return () => {
@@ -75,6 +96,7 @@ export default function InterviewSetupPage() {
           if (token) {
             const normalized = await normalizeResume(token, extractedText, "ocria-nano-1");
             setResumeJson(normalized.parsed_json);
+            if (user) updateCachedResume(user.uid, normalized.parsed_json);
           } else {
             setResumeJson(heuristicParseResumeText(extractedText));
           }
@@ -97,7 +119,7 @@ export default function InterviewSetupPage() {
     return () => {
       worker.terminate();
     };
-  }, [getIdToken]);
+  }, [getIdToken, user]);
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -187,6 +209,10 @@ export default function InterviewSetupPage() {
         />
       )}
       <div className="mx-auto max-w-4xl space-y-6">
+        {initializing ? (
+          <FormSkeleton />
+        ) : (
+          <>
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-ink-primary">
             Configure your interview
@@ -365,6 +391,8 @@ export default function InterviewSetupPage() {
             </button>
           </div>
         </form>
+          </>
+        )}
       </div>
     </AppShell>
   );

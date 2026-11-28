@@ -51,7 +51,11 @@ class BaseStore(ABC):
 class SupabaseStore(BaseStore):
     def __init__(self, client: Client) -> None:
         self.client = client
+        self._user_cache: dict[str, dict[str, Any]] = {}
     def get_or_create_user(self, firebase_uid: str, email: str, full_name: str) -> dict[str, Any]:
+        cached = self._user_cache.get(firebase_uid)
+        if cached:
+            return cached
         existing = (
             self.client.table("users")
             .select("*")
@@ -60,6 +64,7 @@ class SupabaseStore(BaseStore):
             .execute()
         )
         if existing.data:
+            self._user_cache[firebase_uid] = existing.data[0]
             return existing.data[0]
         created = (
             self.client.table("users")
@@ -72,6 +77,7 @@ class SupabaseStore(BaseStore):
             )
             .execute()
         )
+        self._user_cache[firebase_uid] = created.data[0]
         return created.data[0]
     def update_user_profile(self, user_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         payload["updated_at"] = datetime.now(timezone.utc).isoformat()
@@ -81,7 +87,10 @@ class SupabaseStore(BaseStore):
             .eq("id", user_id)
             .execute()
         )
-        return updated.data[0]
+        row = updated.data[0]
+        if row.get("firebase_uid"):
+            self._user_cache[row["firebase_uid"]] = row
+        return row
     def save_resume_profile(self, user_id: str, parsed_json: dict[str, Any], ocr_engine: str) -> dict[str, Any]:
         now_iso = datetime.now(timezone.utc).isoformat()
         existing = self.get_latest_resume_profile(user_id)

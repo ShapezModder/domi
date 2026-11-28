@@ -3,7 +3,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
+import { FormSkeleton } from "@/components/PageSkeleton";
 import { fetchProfile, normalizeResume, pingHealth, updateProfile } from "@/lib/api";
+import { getCachedProfile, setCachedProfile, updateCachedResume } from "@/lib/dataCache";
 import { ROLES, type DifficultyLevel } from "@/lib/types";
 export default function ProfilePage() {
   const router = useRouter();
@@ -42,7 +44,8 @@ export default function ProfilePage() {
         try {
           const token = await getIdToken();
           if (!token) throw new Error("Session expired");
-          await normalizeResume(token, extracted, "ocria-nano-1");
+          const norm = await normalizeResume(token, extracted, "ocria-nano-1");
+          if (user) updateCachedResume(user.uid, norm.parsed_json);
           setHasSavedResume(true);
           setResumeNotice("Resume replaced and saved.");
         } catch (err) {
@@ -60,7 +63,7 @@ export default function ProfilePage() {
     return () => {
       worker.terminate();
     };
-  }, [getIdToken]);
+  }, [getIdToken, user]);
   useEffect(() => {
     if (!loading && !user) {
       router.replace("/auth");
@@ -68,6 +71,19 @@ export default function ProfilePage() {
     }
     if (!user) return;
     let active = true;
+    const cached = getCachedProfile(user.uid);
+    if (cached) {
+      setFullName(cached.user.full_name || user.displayName || "");
+      setPhone(cached.user.phone || "");
+      setInstitution(cached.user.institution || "");
+      setDegree(cached.user.degree || "");
+      setGraduationYear(cached.user.graduation_year ? String(cached.user.graduation_year) : "");
+      setExperienceLevel(cached.user.experience_level || "beginner");
+      setPreferredRoles(cached.user.preferred_roles || []);
+      setBio(cached.user.bio || "");
+      setHasSavedResume(Boolean(cached.latestResume));
+      setFetching(false);
+    }
     (async () => {
       try {
         const token = await getIdToken();
@@ -83,8 +99,9 @@ export default function ProfilePage() {
         setPreferredRoles(data.user.preferred_roles || []);
         setBio(data.user.bio || "");
         setHasSavedResume(Boolean(data.latest_resume?.parsed_json));
+        setCachedProfile(user.uid, data.user, data.latest_resume?.parsed_json || null);
       } catch (err) {
-        if (active) setError(err instanceof Error ? err.message : "Could not load profile");
+        if (active && !cached) setError(err instanceof Error ? err.message : "Could not load profile");
       } finally {
         if (active) setFetching(false);
       }
@@ -162,9 +179,7 @@ export default function ProfilePage() {
           </p>
         </div>
         {fetching ? (
-          <div className="rounded-xl border border-line bg-surface p-6 text-sm text-ink-secondary">
-            Loading profile details...
-          </div>
+          <FormSkeleton />
         ) : (
           <form onSubmit={handleSubmit} className="space-y-5 rounded-xl border border-line bg-surface p-6">
             <div className="grid gap-4 sm:grid-cols-2">

@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, signOut, updateProfile, type User } from "firebase/auth";
 import { getFirebaseAuth, googleProvider, isFirebaseConfigured } from "@/lib/firebase";
+import { clearSessionCache } from "@/lib/dataCache";
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
@@ -53,6 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
   const logout = async () => {
+    clearSessionCache();
     const auth = getFirebaseAuth();
     if (!auth) return;
     await signOut(auth);

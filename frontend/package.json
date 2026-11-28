@@ -13,6 +13,7 @@
     "@huggingface/transformers": "^3.4.0",
     "@llamaindex/liteparse-wasm": "latest",
     "firebase": "^11.4.0",
+    "kokoro-js": "^1.2.1",
     "next": "^15.2.4",
     "qrcode.react": "^4.2.0",
     "react": "^19.0.0",

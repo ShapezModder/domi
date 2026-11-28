@@ -6,6 +6,9 @@ class Settings(BaseSettings):
     port: int = 8000
     allowed_origins: str = "http://localhost:3000"
     groq_api_key: str = ""
+    groq_tts_api_key: str = ""
+    groq_tts_model: str = "canopylabs/orpheus-v1-english"
+    groq_tts_voice: str = "diana"
     groq_primary_model: str = "openai/gpt-oss-120b"
     groq_fallback_model: str = "openai/gpt-oss-20b"
     groq_secondary_fallback_model: str = "qwen/qwen3.8-27b"

@@ -5,7 +5,9 @@ import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { CameraMicRecorder } from "@/components/CameraMicRecorder";
 import { EvaluationCard } from "@/components/EvaluationCard";
+import { RoomSkeleton } from "@/components/PageSkeleton";
 import { completeInterview, getInterview, submitTurn } from "@/lib/api";
+import { speakMayaTurn, stopMayaSpeaking, stripVoiceTags } from "@/lib/ttsClient";
 import type { EvaluationResult, InterviewSession, InterviewTurn, SpeechMetrics } from "@/lib/types";
 const PILLAR_LABELS: Record<string, string> = {
   resume: "Intro & background",
@@ -59,22 +61,32 @@ export default function LiveInterviewPage() {
     };
   }, [loading, user, interviewId, getIdToken, router]);
   useEffect(() => {
-    if (!voiceReadout || !currentTurn || typeof window === "undefined" || !("speechSynthesis" in window)) {
+    if (!voiceReadout || !currentTurn) {
+      stopMayaSpeaking();
       setInterviewerSpeaking(false);
       return;
     }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(currentTurn.question_text);
-    utterance.rate = 1.02;
-    setInterviewerSpeaking(true);
-    utterance.onend = () => setInterviewerSpeaking(false);
-    utterance.onerror = () => setInterviewerSpeaking(false);
-    window.speechSynthesis.speak(utterance);
+    let cancelled = false;
+    (async () => {
+      const token = await getIdToken();
+      if (cancelled) return;
+      await speakMayaTurn(
+        currentTurn.question_text,
+        token,
+        () => {
+          if (!cancelled) setInterviewerSpeaking(true);
+        },
+        () => {
+          if (!cancelled) setInterviewerSpeaking(false);
+        }
+      );
+    })();
     return () => {
-      window.speechSynthesis.cancel();
+      cancelled = true;
+      stopMayaSpeaking();
       setInterviewerSpeaking(false);
     };
-  }, [currentTurn, voiceReadout]);
+  }, [currentTurn, voiceReadout, getIdToken]);
   const handleFinalize = async (tokenOverride?: string) => {
     setFinishing(true);
     setError("");
@@ -109,9 +121,7 @@ export default function LiveInterviewPage() {
   if (busy) {
     return (
       <AppShell>
-        <div className="mx-auto max-w-4xl rounded-xl border border-line bg-surface p-8 text-sm text-ink-secondary">
-          Connecting to Maya...
-        </div>
+        <RoomSkeleton />
       </AppShell>
     );
   }
@@ -127,9 +137,7 @@ export default function LiveInterviewPage() {
   const activeQuestionNumber = currentTurn ? currentTurn.turn_index + 1 : turns.length;
   const answeredCount = turns.filter((t) => Boolean(t.evaluation)).length;
   const handleLeaveInterview = () => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
+    stopMayaSpeaking();
     router.push("/dashboard");
   };
   return (
@@ -201,7 +209,7 @@ export default function LiveInterviewPage() {
                   <span className="text-xs text-ink-muted">{currentTurn.focus_topic}</span>
                 </div>
                 <p className="mt-4 text-lg font-medium leading-relaxed text-ink-primary">
-                  {currentTurn.question_text}
+                  {stripVoiceTags(currentTurn.question_text)}
                 </p>
               </section>
               {lastEvaluation && interview?.mode === "coaching" && (

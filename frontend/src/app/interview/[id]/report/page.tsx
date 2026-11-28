@@ -6,6 +6,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { EvaluationCard } from "@/components/EvaluationCard";
+import { ReportSkeleton } from "@/components/PageSkeleton";
 import { PrintableReportSheet } from "@/components/PrintableReportSheet";
 import { completeInterview, getInterview } from "@/lib/api";
 import type { FinalReport, InterviewSession, InterviewTurn, VerifiedReportMeta } from "@/lib/types";
@@ -75,9 +76,7 @@ export default function FinalReportPage() {
   return (
     <AppShell>
       {busy ? (
-        <div className="mx-auto max-w-4xl rounded-xl border border-line bg-surface p-8 text-sm text-ink-secondary">
-          Preparing your performance report...
-        </div>
+        <ReportSkeleton />
       ) : error || !report || !interview ? (
         <div className="mx-auto max-w-2xl rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-status-fail">
           {error || "Report unavailable."}

@@ -2,6 +2,7 @@
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { ReportSkeleton } from "@/components/PageSkeleton";
 import { PrintableReportSheet } from "@/components/PrintableReportSheet";
 import { verifyPublicReport } from "@/lib/api";
 import type { PublicVerifiedReportResponse } from "@/lib/types";
@@ -46,9 +47,7 @@ export default function PublicVerifyReportPage() {
   return (
     <AppShell>
       {busy ? (
-        <div className="mx-auto max-w-3xl rounded-xl border border-line bg-surface p-8 text-sm text-ink-secondary">
-          Verifying report signature...
-        </div>
+        <ReportSkeleton />
       ) : error || !data ? (
         <div className="mx-auto max-w-2xl rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-status-fail">
           {error || "Verified report not found."}

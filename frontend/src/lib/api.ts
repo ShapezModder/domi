@@ -148,3 +148,17 @@ export async function verifyPublicReport(code: string): Promise<PublicVerifiedRe
     method: "GET",
   });
 }
+export async function synthesizeSpeech(token: string, text: string): Promise<Blob> {
+  const response = await fetch(`${API_BASE}/api/tts`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ text }),
+  });
+  if (!response.ok) {
+    throw new ApiError(`TTS failed (${response.status})`, response.status);
+  }
+  return response.blob();
+}

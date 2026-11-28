@@ -1,0 +1,140 @@
+import type {
+  DifficultyLevel,
+  EvaluationResult,
+  FinalReport,
+  InterviewDetailResponse,
+  InterviewMode,
+  InterviewSession,
+  InterviewTurn,
+  ResumeJSON,
+  SpeechMetrics,
+  UserProfile,
+} from "./types";
+const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+async function requestJson<T>(
+  path: string,
+  token: string | null,
+  init: RequestInit = {}
+): Promise<T> {
+  const headers = new Headers(init.headers);
+  headers.set("Content-Type", "application/json");
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers,
+  });
+  const text = await response.text();
+  let data: Record<string, unknown> = {};
+  if (text) {
+    try {
+      data = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      data = { detail: text };
+    }
+  }
+  if (!response.ok) {
+    const detail = typeof data.detail === "string" ? data.detail : `Request failed (${response.status})`;
+    throw new ApiError(detail, response.status);
+  }
+  return data as T;
+}
+export async function pingHealth(): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/api/health`, { method: "GET" });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+export async function fetchProfile(token: string): Promise<{ user: UserProfile; latest_resume: { parsed_json: ResumeJSON } | null }> {
+  return requestJson("/api/profile", token, { method: "GET" });
+}
+export async function updateProfile(
+  token: string,
+  payload: {
+    full_name: string;
+    institution: string;
+    degree: string;
+    graduation_year: number | null;
+    preferred_roles: string[];
+    experience_level: DifficultyLevel;
+    bio: string;
+  }
+): Promise<{ user: UserProfile }> {
+  return requestJson("/api/profile", token, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+export async function normalizeResume(
+  token: string,
+  rawText: string,
+  ocrEngine = "ocria-nano-1"
+): Promise<{ resume_profile_id: string; parsed_json: ResumeJSON }> {
+  return requestJson("/api/resume/normalize", token, {
+    method: "POST",
+    body: JSON.stringify({ raw_text: rawText, ocr_engine: ocrEngine }),
+  });
+}
+export async function listInterviews(token: string): Promise<{ interviews: InterviewSession[] }> {
+  return requestJson("/api/interviews", token, { method: "GET" });
+}
+export async function createInterview(
+  token: string,
+  payload: {
+    role: string;
+    difficulty: DifficultyLevel;
+    interests: string[];
+    mode: InterviewMode;
+    total_questions: number;
+    resume_json: ResumeJSON;
+  }
+): Promise<InterviewDetailResponse> {
+  return requestJson("/api/interviews", token, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+export async function getInterview(token: string, interviewId: string): Promise<InterviewDetailResponse> {
+  return requestJson(`/api/interviews/${interviewId}`, token, { method: "GET" });
+}
+export async function submitTurn(
+  token: string,
+  interviewId: string,
+  payload: {
+    answer_transcript: string;
+    speech_metrics: SpeechMetrics;
+  }
+): Promise<{
+  completed: boolean;
+  evaluated_turn: InterviewTurn;
+  evaluation: EvaluationResult;
+  current_turn: InterviewTurn | null;
+  turns: InterviewTurn[];
+}> {
+  return requestJson(`/api/interviews/${interviewId}/turns`, token, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+export async function completeInterview(
+  token: string,
+  interviewId: string
+): Promise<{
+  interview: InterviewSession;
+  final_report: FinalReport;
+  turns: InterviewTurn[];
+}> {
+  return requestJson(`/api/interviews/${interviewId}/complete`, token, {
+    method: "POST",
+  });
+}

@@ -6,7 +6,7 @@ import { PublicCtaLink } from "@/components/PublicCtaLink";
 import { Breadcrumbs, FaqSection, type FaqItem } from "@/components/SeoBlocks";
 import { buildPageMetadata } from "@/lib/seo";
 export const metadata: Metadata = buildPageMetadata({
-  title: "Privacy Architecture — Local Browser Processing",
+  title: "Privacy Architecture - Local Browser Processing",
   description:
     "See how domi runs resume OCR, microphone speech-to-text, and vision landmark checks locally in your browser while storing only signed readiness reports and user-approved data.",
   path: "/privacy",

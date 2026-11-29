@@ -47,7 +47,7 @@ export function buildPageMetadata({
         },
     openGraph: {
       type: "website",
-      siteName: "domi",
+      siteName: "Domi",
       title,
       description,
       url,
@@ -56,7 +56,7 @@ export function buildPageMetadata({
           url: canonicalUrl("/domi-logo.webp"),
           width: 1200,
           height: 630,
-          alt: "domi — AI Powered Interview Assistant",
+          alt: "Domi - Ai Interviews",
         },
       ],
     },

@@ -32,7 +32,7 @@ export async function generateMetadata({
       },
     };
   }
-  const title = `${profile.full_name} — Verified Profile`;
+  const title = `${profile.full_name} - Verified Profile`;
   const fallbackSub = [profile.degree, profile.institution].filter(Boolean).join(" at ");
   const description =
     profile.bio || (fallbackSub ? `${fallbackSub} · ${profile.experience_level}` : "Verified candidate profile on domi.");

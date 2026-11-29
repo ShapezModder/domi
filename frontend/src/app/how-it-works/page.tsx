@@ -7,7 +7,7 @@ import { PublicCtaLink } from "@/components/PublicCtaLink";
 import { Breadcrumbs, FaqSection, type FaqItem } from "@/components/SeoBlocks";
 import { buildPageMetadata } from "@/lib/seo";
 export const metadata: Metadata = buildPageMetadata({
-  title: "How domi Works — 4-Stage Spoken AI Interview Workflow",
+  title: "How Domi Works - 4-Stage Spoken AI Interview Workflow",
   description:
     "Explore how domi parses resumes locally in your browser, calibrates target roles, runs 5-phase live voice interviews with Maya, and issues QR-verified PDF credentials.",
   path: "/how-it-works",

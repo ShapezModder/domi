@@ -8,7 +8,7 @@ import { BackendWarmupBeacon, PublicCtaLink } from "@/components/PublicCtaLink";
 import { FaqSection, JsonLd, type FaqItem } from "@/components/SeoBlocks";
 import { buildPageMetadata, SITE_URL } from "@/lib/seo";
 export const metadata: Metadata = buildPageMetadata({
-  title: "domi — AI Mock Interviews for Students & Enterprise Hiring",
+  title: "Domi - Ai Interviews",
   description:
     "Practice spoken technical interviews free with browser-local PDF resume OCR, or launch co-branded zero-login IST enterprise candidate screens with QR-verified dossiers.",
   path: "/",

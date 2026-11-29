@@ -35,6 +35,7 @@ body {
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
   font-variant-numeric: tabular-nums;
+  scrollbar-gutter: stable;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -120,6 +121,42 @@ body {
 }
 .fy-scroll-stage {
   scrollbar-gutter: stable;
+}
+@keyframes fyNavFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 35%;
+  }
+  100% {
+    background-position: 15% 65%;
+  }
+}
+.fy-nav-pill {
+  position: relative;
+  overflow: hidden;
+  background-color: rgba(236, 245, 240, 0.82);
+  border-color: rgba(29, 115, 71, 0.16);
+  backdrop-filter: blur(14px);
+}
+.fy-nav-pill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    rgba(234, 244, 238, 0.45) 0%,
+    rgba(140, 197, 166, 0.22) 28%,
+    rgba(181, 217, 140, 0.18) 54%,
+    rgba(29, 115, 71, 0.12) 76%,
+    rgba(234, 244, 238, 0.45) 100%
+  );
+  background-size: 240% 240%;
+  animation: fyNavFlow 14s ease-in-out infinite alternate;
 }
 @media (prefers-reduced-motion: reduce) {
   *,

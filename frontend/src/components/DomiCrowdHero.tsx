@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { animate, stagger } from "motion";
@@ -113,7 +114,7 @@ const HERO_CSS = `
 .dch .hbtn.pri{border-color:transparent;background:var(--route);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 10px 24px -10px rgba(var(--ac),.75)}
 .dch .hbtn.pri:hover{background:var(--route2)}
 .dch .beacon{position:absolute;z-index:5;left:50%;top:356px;width:58px;height:58px;margin-left:-29px}
-.dch .btile{width:100%;height:100%;border-radius:16px;background:var(--route);display:grid;place-items:center;color:#fff;font-weight:700;font-size:22px;box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 0 0 6px rgba(255,255,255,.85),0 0 0 7px rgba(var(--ac),.16),0 18px 34px -12px rgba(var(--ac),.65)}
+.dch .btile{width:100%;height:100%;border-radius:16px;background:#ffffff;display:grid;place-items:center;padding:8px;overflow:hidden;box-shadow:0 0 0 6px rgba(255,255,255,.85),0 0 0 7px rgba(var(--ac),.22),0 18px 34px -12px rgba(var(--ac),.45)}
 .dch .compose{position:absolute;z-index:5;left:50%;top:426px;pointer-events:none}
 .dch .cen{position:absolute;left:0;top:0;transform:translateX(-50%);width:max-content}
 .dch .cbox{display:flex;align-items:center;gap:8px;height:30px;padding:0 13px 0 5px;border-radius:999px;background:rgba(255,255,255,.96);border:1px solid rgba(19,26,21,.08);box-shadow:0 14px 30px -14px rgba(30,40,35,.32);font-size:13px;white-space:nowrap;transform:scale(0);transform-origin:50% 0}
@@ -717,7 +718,16 @@ export function DomiCrowdHero({ primaryHref }: { primaryHref: string }) {
       <div className="crowd" aria-hidden="true" />
       <canvas className="fx" aria-hidden="true" />
       <div className="beacon" aria-hidden="true">
-        <div className="btile">d</div>
+        <div className="btile">
+          <Image
+            src="/domi-mark.png"
+            alt="domi"
+            width={40}
+            height={40}
+            priority
+            className="h-9 w-9 object-contain select-none"
+          />
+        </div>
       </div>
       <div className="compose" aria-hidden="true">
         <div className="cen">

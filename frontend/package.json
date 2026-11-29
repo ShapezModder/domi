@@ -12,6 +12,7 @@
   "dependencies": {
     "@huggingface/transformers": "^3.4.0",
     "@llamaindex/liteparse-wasm": "latest",
+    "@mediapipe/tasks-vision": "^1.2.3",
     "firebase": "^11.4.0",
     "kokoro-js": "^1.2.1",
     "motion": "^14.14.0",

@@ -87,6 +87,105 @@ export interface SpeechMetrics {
   volume_stability_score: number;
   input_mode: "voice" | "text";
 }
+export type ProctorEventType =
+  | "look_away"
+  | "head_turn"
+  | "device_detected"
+  | "multiple_faces"
+  | "no_face"
+  | "tab_switch"
+  | "clipboard_paste"
+  | "fullscreen_exit"
+  | "screen_overlay";
+export type ProctorSeverity = "low" | "medium" | "high";
+export interface OpenFaceFrameMetrics {
+  pose_Rx: number;
+  pose_Ry: number;
+  pose_Rz: number;
+  gaze_angle_x: number;
+  gaze_angle_y: number;
+  confidence: number;
+  face_count: number;
+  detected_label?: string;
+}
+export interface ProctorEventItem {
+  turn_index: number;
+  event_type: ProctorEventType;
+  severity: ProctorSeverity;
+  confidence: number;
+  detail: string;
+  metrics: OpenFaceFrameMetrics;
+  snapshot_data_url?: string;
+  snapshot_url?: string | null;
+  occurred_at?: string;
+}
+export interface ProctorSnapshot {
+  frames_analyzed: number;
+  on_screen_frames: number;
+  look_away_events: number;
+  head_turn_events: number;
+  device_detections: number;
+  multi_face_events: number;
+  no_face_events: number;
+  tab_switches: number;
+  clipboard_pastes: number;
+  fullscreen_exits: number;
+  overlay_events: number;
+  strike_count: number;
+  caught_cheating: boolean;
+  violation_reason: string;
+  max_yaw_deg: number;
+  max_pitch_deg: number;
+  detected_devices: string[];
+}
+export interface ResponseAuthenticity {
+  human_likelihood: number;
+  ai_likelihood: number;
+  classification: "human" | "mixed" | "likely_ai";
+  plagiarism_score: number;
+  matched_source?: string | null;
+  flagged_reasons: string[];
+}
+export interface IntegrityTimelineEvent {
+  turn_index: number;
+  event_type: string;
+  severity: string;
+  detail: string;
+  occurred_at: string;
+  snapshot_url?: string | null;
+}
+export interface ProctorCaptureItem {
+  turn_index: number;
+  event_type: string;
+  detail: string;
+  image_url: string;
+  occurred_at: string;
+}
+export interface IntegrityReportSummary {
+  integrity_score: number;
+  status: "clean" | "attention_needed" | "flagged";
+  tracking_engine: string;
+  eye_contact_percent: number;
+  look_away_count: number;
+  head_turn_count: number;
+  device_detections: number;
+  detected_devices: string[];
+  multiple_faces_count: number;
+  no_face_count: number;
+  tab_switches: number;
+  clipboard_pastes: number;
+  fullscreen_exits: number;
+  overlay_events: number;
+  strike_count: number;
+  caught_cheating: boolean;
+  termination_banner?: string | null;
+  human_authenticity_percent: number;
+  ai_response_classification: "human" | "mixed" | "likely_ai";
+  plagiarism_score: number;
+  flagged_findings: string[];
+  timeline_events: IntegrityTimelineEvent[];
+  captures?: ProctorCaptureItem[];
+}
 export interface EvaluationScores {
   technical_correctness: number;
   conceptual_understanding: number;
@@ -103,6 +202,7 @@ export interface EvaluationResult {
   delivery_feedback: string;
   ethical_assessment: string | null;
   improved_sample_answer: string;
+  authenticity?: ResponseAuthenticity | null;
 }
 export interface InterviewTurn {
   id: string;
@@ -115,6 +215,8 @@ export interface InterviewTurn {
   answer_transcript: string | null;
   speech_metrics: SpeechMetrics | null;
   evaluation: EvaluationResult | null;
+  authenticity?: ResponseAuthenticity | null;
+  proctoring_snapshot?: ProctorSnapshot | null;
   score: number | null;
   created_at: string;
 }
@@ -127,6 +229,7 @@ export interface FinalReport {
   communication_and_confidence_summary: string;
   ethical_readiness_summary: string;
   preparation_recommendations: string[];
+  integrity?: IntegrityReportSummary | null;
 }
 export interface InterviewSession {
   id: string;
@@ -138,6 +241,7 @@ export interface InterviewSession {
   status: "in_progress" | "completed" | "abandoned";
   resume_snapshot?: ResumeJSON;
   final_report: FinalReport | null;
+  proctoring_summary?: ProctorSnapshot | null;
   overall_score: number | null;
   started_at: string;
   completed_at: string | null;

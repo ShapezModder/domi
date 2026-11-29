@@ -4,6 +4,7 @@ from functools import lru_cache
 import re
 import secrets
 from typing import Any, Optional
+import uuid
 from fastapi import Depends, HTTPException, status
 from supabase import Client, create_client
 from app.core.config import Settings, get_settings
@@ -57,10 +58,30 @@ class BaseStore(ABC):
     @abstractmethod
     def get_verified_report_by_code(self, verification_code: str) -> Optional[dict[str, Any]]:
         pass
+    @abstractmethod
+    def add_proctoring_events(self, interview_id: str, user_id: str, events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        pass
+    @abstractmethod
+    def list_proctoring_events(self, interview_id: str) -> list[dict[str, Any]]:
+        pass
+    @abstractmethod
+    def upload_proctoring_snapshot(
+        self,
+        interview_id: str,
+        user_id: str,
+        image_bytes: bytes,
+        content_type: str = "image/jpeg",
+    ) -> Optional[str]:
+        pass
+    @abstractmethod
+    def delete_proctoring_snapshots(self, image_urls: list[str]) -> None:
+        pass
 class SupabaseStore(BaseStore):
     def __init__(self, client: Client) -> None:
         self.client = client
         self._user_cache: dict[str, dict[str, Any]] = {}
+        self._snapshot_bucket_ready = False
+        self._snapshot_bucket_public = True
     def get_or_create_user(self, firebase_uid: str, email: str, full_name: str) -> dict[str, Any]:
         cached = self._user_cache.get(firebase_uid)
         if cached:
@@ -177,13 +198,40 @@ class SupabaseStore(BaseStore):
         )
         return res.data[0] if res.data else None
     def update_interview(self, interview_id: str, updates: dict[str, Any]) -> dict[str, Any]:
-        res = (
-            self.client.table("interviews")
-            .update(updates)
-            .eq("id", interview_id)
-            .execute()
-        )
-        return res.data[0]
+        try:
+            res = (
+                self.client.table("interviews")
+                .update(updates)
+                .eq("id", interview_id)
+                .execute()
+            )
+            return res.data[0]
+        except Exception:
+            optional_cols = ("proctoring_summary", "proctoring_captures")
+            if any(col in updates for col in optional_cols):
+                fallback = {k: v for k, v in updates.items() if k not in optional_cols}
+                if "proctoring_summary" in updates and "proctoring_captures" in updates:
+                    try:
+                        summary_only = {k: v for k, v in updates.items() if k != "proctoring_captures"}
+                        res = (
+                            self.client.table("interviews")
+                            .update(summary_only)
+                            .eq("id", interview_id)
+                            .execute()
+                        )
+                        return res.data[0]
+                    except Exception:
+                        pass
+                if not fallback:
+                    return self.get_interview(interview_id) or {"id": interview_id}
+                res = (
+                    self.client.table("interviews")
+                    .update(fallback)
+                    .eq("id", interview_id)
+                    .execute()
+                )
+                return res.data[0]
+            raise
     def create_turn(self, turn: dict[str, Any]) -> dict[str, Any]:
         res = self.client.table("interview_turns").insert(turn).execute()
         return res.data[0]
@@ -197,13 +245,29 @@ class SupabaseStore(BaseStore):
         )
         return res.data or []
     def update_turn(self, turn_id: str, updates: dict[str, Any]) -> dict[str, Any]:
-        res = (
-            self.client.table("interview_turns")
-            .update(updates)
-            .eq("id", turn_id)
-            .execute()
-        )
-        return res.data[0]
+        try:
+            res = (
+                self.client.table("interview_turns")
+                .update(updates)
+                .eq("id", turn_id)
+                .execute()
+            )
+            return res.data[0]
+        except Exception:
+            fallback = {
+                k: v
+                for k, v in updates.items()
+                if k not in ("authenticity", "proctoring_snapshot")
+            }
+            if len(fallback) < len(updates) and fallback:
+                res = (
+                    self.client.table("interview_turns")
+                    .update(fallback)
+                    .eq("id", turn_id)
+                    .execute()
+                )
+                return res.data[0]
+            raise
     def create_verified_report(self, record: dict[str, Any]) -> dict[str, Any]:
         res = self.client.table("verified_reports").insert(record).execute()
         return res.data[0]
@@ -225,6 +289,123 @@ class SupabaseStore(BaseStore):
             .execute()
         )
         return res.data[0] if res.data else None
+    def add_proctoring_events(self, interview_id: str, user_id: str, events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if not events:
+            return []
+        base_rows = [
+            {
+                "interview_id": interview_id,
+                "user_id": user_id,
+                "turn_index": int(ev.get("turn_index") or 0),
+                "event_type": ev["event_type"],
+                "severity": ev.get("severity") or "low",
+                "confidence": float(ev.get("confidence") or 1.0),
+                "detail": (ev.get("detail") or "")[:240],
+                "metrics": ev.get("metrics") or {},
+                "snapshot_url": str(ev.get("snapshot_url") or ""),
+                "occurred_at": ev.get("occurred_at") or datetime.now(timezone.utc).isoformat(),
+            }
+            for ev in events
+        ]
+        try:
+            res = self.client.table("proctoring_events").insert(base_rows).execute()
+            return res.data or []
+        except Exception:
+            try:
+                fallback_rows = [{k: v for k, v in row.items() if k != "snapshot_url"} for row in base_rows]
+                res = self.client.table("proctoring_events").insert(fallback_rows).execute()
+                return res.data or []
+            except Exception:
+                return []
+    def list_proctoring_events(self, interview_id: str) -> list[dict[str, Any]]:
+        try:
+            res = (
+                self.client.table("proctoring_events")
+                .select("*")
+                .eq("interview_id", interview_id)
+                .order("occurred_at", desc=False)
+                .execute()
+            )
+            return res.data or []
+        except Exception:
+            return []
+    def _ensure_snapshot_bucket(self) -> None:
+        if self._snapshot_bucket_ready:
+            return
+        bucket = "proctor-snapshots"
+        allowed_mimes = ["image/webp", "image/jpeg", "image/png"]
+        try:
+            info = self.client.storage.get_bucket(bucket)
+            self._snapshot_bucket_public = bool(getattr(info, "public", True))
+            self._snapshot_bucket_ready = True
+            return
+        except Exception:
+            pass
+        try:
+            self.client.storage.create_bucket(
+                bucket,
+                options={
+                    "public": True,
+                    "allowed_mime_types": allowed_mimes,
+                    "file_size_limit": 102400,
+                },
+            )
+            self._snapshot_bucket_public = True
+            self._snapshot_bucket_ready = True
+        except Exception:
+            self._snapshot_bucket_ready = True
+    def upload_proctoring_snapshot(
+        self,
+        interview_id: str,
+        user_id: str,
+        image_bytes: bytes,
+        content_type: str = "image/jpeg",
+    ) -> Optional[str]:
+        if not image_bytes:
+            return None
+        bucket = "proctor-snapshots"
+        ext = "png" if content_type == "image/png" else "webp" if content_type == "image/webp" else "jpg"
+        object_path = f"{user_id}/{interview_id}/{uuid.uuid4().hex}.{ext}"
+        try:
+            self._ensure_snapshot_bucket()
+            self.client.storage.from_(bucket).upload(
+                path=object_path,
+                file=image_bytes,
+                file_options={
+                    "content-type": content_type,
+                    "cache-control": "31536000",
+                    "upsert": "false",
+                },
+            )
+            if self._snapshot_bucket_public:
+                url = str(self.client.storage.from_(bucket).get_public_url(object_path)).rstrip("?")
+                if url:
+                    return url
+            signed = self.client.storage.from_(bucket).create_signed_url(object_path, 31536000)
+            signed_url = signed.get("signedURL") or signed.get("signedUrl")
+            return str(signed_url) if signed_url else None
+        except Exception:
+            return None
+    def delete_proctoring_snapshots(self, image_urls: list[str]) -> None:
+        bucket = "proctor-snapshots"
+        marker = f"/{bucket}/"
+        object_paths: list[str] = []
+        for url in image_urls:
+            if not url or url.startswith("data:"):
+                continue
+            clean = url.split("?", 1)[0]
+            if marker in clean:
+                rel = clean.split(marker, 1)[1].lstrip("/")
+                if rel:
+                    object_paths.append(rel)
+            elif "/" in clean and not clean.startswith("http"):
+                object_paths.append(clean.lstrip("/"))
+        if not object_paths:
+            return
+        try:
+            self.client.storage.from_(bucket).remove(object_paths)
+        except Exception:
+            pass
 @lru_cache
 def _cached_supabase_client(url: str, key: str) -> Client:
     return create_client(url, key)

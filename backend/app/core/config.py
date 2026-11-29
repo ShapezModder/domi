@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     supabase_service_role_key: str = ""
     firebase_service_account_json: str = ""
     report_signing_secret: str = ""
+    openface_bin: str = ""
     def cors_origins(self) -> list[str]:
         return [origin.strip() for origin in self.allowed_origins.split(",") if origin.strip()]
     def signing_key(self) -> bytes:

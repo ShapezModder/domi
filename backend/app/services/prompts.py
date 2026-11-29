@@ -145,6 +145,7 @@ def build_evaluate_and_next_messages(
         "Use calibrated 0-10 scoring: 0-2 = off-topic, factually wrong, or empty; 3-4 = very vague with major gaps; "
         "5-6 = accurate core idea or real practical reasoning with some missing depth or structure; "
         "7-8 = strong, accurate, concrete answer with real examples or trade-offs; 9-10 = exceptional depth, precision, and edge-case mastery. "
+        "Also estimate ai_likelihood_hint (0 to 100) reflecting whether the phrasing reads like scripted ChatGPT/LLM output (0 = clearly spontaneous human, 100 = clearly copied/generated AI script). "
         f"{ethics_rule} "
         f"{next_question_instruction} "
         "Return ONLY valid JSON with exact keys:\n"
@@ -152,7 +153,7 @@ def build_evaluate_and_next_messages(
         '"clarity_of_explanation": number, "completeness": number, "smoothness_and_confidence": number, '
         '"ethical_correctness": number|null, "overall_score": number}, '
         '"strengths": string[], "areas_of_improvement": string[], "delivery_feedback": string, '
-        '"ethical_assessment": string|null, "improved_sample_answer": string}, '
+        '"ethical_assessment": string|null, "improved_sample_answer": string, "ai_likelihood_hint": number}, '
         '"next_question": {"pillar": string, "difficulty": string, "focus_topic": string, "question_text": string} | null}'
     )
     user_prompt = (

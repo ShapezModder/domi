@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { QRCodeSVG } from "qrcode.react";
+import { buildObservationEntries, formatCaptureTime, sanitizeAuditLine, sanitizeExecutiveSummary } from "@/lib/integrityDisplay";
 import type { FinalReport, InterviewTurn } from "@/lib/types";
 const DIMENSION_NAMES: Record<string, string> = {
   technical_correctness: "Technical Correctness",
@@ -103,7 +104,7 @@ export function PrintableReportSheet({
         <h2 className="border-b border-[#e5e4df] pb-1 text-xs font-bold uppercase tracking-wider text-[#52514e]">
           Executive Summary
         </h2>
-        <p className="mt-2 text-sm leading-relaxed text-[#141413]">{report.executive_summary}</p>
+        <p className="mt-2 text-sm leading-relaxed text-[#141413]">{sanitizeExecutiveSummary(report.executive_summary)}</p>
       </section>
       <section className="mt-5">
         <h2 className="border-b border-[#e5e4df] pb-1 text-xs font-bold uppercase tracking-wider text-[#52514e]">
@@ -170,6 +171,113 @@ export function PrintableReportSheet({
           ))}
         </ol>
       </section>
+      {report.integrity && (() => {
+        const observationEntries = buildObservationEntries(report.integrity);
+        const cleanFindings = report.integrity.flagged_findings
+          .map((item) => sanitizeAuditLine(item))
+          .filter(Boolean);
+        return (
+          <section className="mt-4 border border-[#e5e4df] p-3.5 text-xs">
+            <div className="flex items-center justify-between border-b border-[#efeee9] pb-1.5">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[#52514e]">
+                Session Focus, Originality &amp; Camera Captures
+              </h2>
+              <span className="font-mono font-bold text-[#1b4d3e]">
+                {report.integrity.integrity_score.toFixed(0)}% Focus Index (
+                {report.integrity.caught_cheating
+                  ? "PAUSED FOR FOCUS REVIEW"
+                  : report.integrity.status.replace("_", " ").toUpperCase()}
+                )
+              </span>
+            </div>
+            {report.integrity.caught_cheating && (
+              <div className="mt-2 border border-[#d97706] bg-[#fffbeb] p-2 text-[11px] font-medium text-[#92400e]">
+                SESSION NOTICE:{" "}
+                {sanitizeAuditLine(report.integrity.termination_banner || "") ||
+                  "Session paused automatically after repeated off-screen focus or environment interruptions."}
+              </div>
+            )}
+            <div className="mt-3 grid grid-cols-12 gap-3">
+              <div className="col-span-5 space-y-2 border-r border-[#efeee9] pr-3">
+                <div className="bg-[#f6f8f7] p-2 text-[11px]">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#52514e]">
+                    Screen Focus Alignment
+                  </p>
+                  <p className="mt-0.5 font-mono font-semibold text-[#141413]">
+                    {report.integrity.eye_contact_percent.toFixed(0)}% on-screen
+                  </p>
+                </div>
+                <div className="bg-[#f6f8f7] p-2 text-[11px]">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#52514e]">
+                    Camera &amp; Environment
+                  </p>
+                  <p className="mt-0.5 font-semibold text-[#141413]">
+                    {report.integrity.detected_devices.length > 0
+                      ? report.integrity.detected_devices.join(", ")
+                      : "Clear framing"}
+                  </p>
+                </div>
+                <div className="bg-[#f6f8f7] p-2 text-[11px]">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#52514e]">
+                    Originality &amp; Overlap
+                  </p>
+                  <p className="mt-0.5 font-mono font-semibold text-[#141413]">
+                    {report.integrity.human_authenticity_percent.toFixed(0)}% human ·{" "}
+                    {report.integrity.plagiarism_score.toFixed(0)}% overlap
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#52514e]">
+                    Key Observations
+                  </p>
+                  <ul className="mt-1 space-y-0.5 text-[11px] text-[#141413]">
+                    {cleanFindings.map((finding, idx) => (
+                      <li key={idx}>• {finding}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+              <div className="col-span-7 pl-1">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#52514e]">
+                  Captured Camera Snapshots &amp; Focus Log
+                </p>
+                {observationEntries.length === 0 ? (
+                  <p className="mt-1.5 text-[11px] text-[#52514e]">
+                    No off-screen focus shifts or external devices captured during the session.
+                  </p>
+                ) : (
+                  <div className="mt-1.5 space-y-2">
+                    {observationEntries.slice(0, 12).map((entry, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-start gap-2 border border-[#efeee9] bg-[#f6f8f7] p-1.5 print-keep"
+                      >
+                        {entry.imageUrl && (
+                          <Image
+                            src={entry.imageUrl}
+                            alt={`Q${entry.turnIndex + 1} ${entry.eventLabel}`}
+                            width={160}
+                            height={90}
+                            unoptimized
+                            className="h-12 w-20 shrink-0 border border-[#d4d4d0] object-cover"
+                          />
+                        )}
+                        <div className="min-w-0 flex-1 text-[10px]">
+                          <p className="font-semibold text-[#141413]">
+                            Q{entry.turnIndex + 1} · {entry.eventLabel}
+                            {entry.occurredAt ? ` · ${formatCaptureTime(entry.occurredAt)}` : ""}
+                          </p>
+                          <p className="mt-0.5 leading-snug text-[#52514e]">{entry.detail}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        );
+      })()}
       {answeredTurns.length > 0 && (
         <section className="mt-5 space-y-3">
           <h2 className="border-b border-[#e5e4df] pb-1 text-xs font-bold uppercase tracking-wider text-[#52514e]">
@@ -242,6 +350,15 @@ export function PrintableReportSheet({
                   <p className="text-[11px] text-[#52514e]">
                     <span className="font-semibold text-[#141413]">Delivery & pacing:</span> {turn.evaluation.delivery_feedback}
                   </p>
+                  {turn.evaluation.authenticity && (
+                    <p className="text-[11px] text-[#52514e]">
+                      <span className="font-semibold text-[#141413]">Authenticity & plagiarism:</span>{" "}
+                      {turn.evaluation.authenticity.classification.replace("_", " ")} ({turn.evaluation.authenticity.human_likelihood.toFixed(0)}% human · {turn.evaluation.authenticity.plagiarism_score.toFixed(0)}% overlap)
+                      {turn.evaluation.authenticity.flagged_reasons.length > 0
+                        ? ` — ${turn.evaluation.authenticity.flagged_reasons[0]}`
+                        : ""}
+                    </p>
+                  )}
                   {turn.evaluation.ethical_assessment && (
                     <p className="text-[11px] text-[#52514e]">
                       <span className="font-semibold text-[#141413]">Ethical check:</span> {turn.evaluation.ethical_assessment}

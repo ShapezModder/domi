@@ -1,13 +1,36 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { analyzeSpeechMetrics } from "@/lib/speechMetrics";
+import {
+  detectEnvironmentViolations,
+  emptyProctorSnapshot,
+  InterviewProctorTracker,
+  type LiveProctorTelemetry,
+} from "@/lib/proctoringClient";
 import { getSttState, subscribeSttState, transcribeAudio, warmupStt, type SttStatus } from "@/lib/sttClient";
-import type { SpeechMetrics } from "@/lib/types";
+import type { ProctorEventItem, ProctorSnapshot, SpeechMetrics } from "@/lib/types";
 interface CameraMicRecorderProps {
   disabled: boolean;
+  proctorPaused?: boolean;
+  initialStrikes?: number;
   interviewerSpeaking: boolean;
   turnKey: string;
-  onSubmitAnswer: (transcript: string, metrics: SpeechMetrics) => Promise<void>;
+  turnIndex?: number;
+  onProctorBatch?: (events: ProctorEventItem[], snapshot: ProctorSnapshot) => Promise<void> | void;
+  onViolationState?: (state: {
+    strikeCount: number;
+    caughtCheating: boolean;
+    latestWarning: string;
+    latestGuidance: string;
+    latestEventType: string;
+    needsAttention: boolean;
+    inFullscreen: boolean;
+  }) => void;
+  onSubmitAnswer: (
+    transcript: string,
+    metrics: SpeechMetrics,
+    proctoringSnapshot: ProctorSnapshot
+  ) => Promise<void>;
 }
 function resampleTo16k(input: Float32Array, inputSampleRate: number): Float32Array {
   if (inputSampleRate === 16000) return input;
@@ -27,11 +50,17 @@ function resampleTo16k(input: Float32Array, inputSampleRate: number): Float32Arr
 }
 export function CameraMicRecorder({
   disabled,
+  proctorPaused = false,
+  initialStrikes = 0,
   interviewerSpeaking,
   turnKey,
+  turnIndex = 0,
+  onProctorBatch,
+  onViolationState,
   onSubmitAnswer,
 }: CameraMicRecorderProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
@@ -45,8 +74,23 @@ export function CameraMicRecorder({
   const shortPausesRef = useRef<number>(0);
   const longPausesRef = useRef<number>(0);
   const rmsSamplesRef = useRef<number[]>([]);
+  const proctorRef = useRef<InterviewProctorTracker | null>(null);
+  const turnIndexRef = useRef(turnIndex);
+  turnIndexRef.current = turnIndex;
+  const onProctorBatchRef = useRef(onProctorBatch);
+  onProctorBatchRef.current = onProctorBatch;
+  const onViolationStateRef = useRef(onViolationState);
+  onViolationStateRef.current = onViolationState;
+  const proctorPausedRef = useRef(proctorPaused);
+  proctorPausedRef.current = proctorPaused;
+  const lastReportedStrikesRef = useRef(initialStrikes);
+  const lastAlignedRef = useRef(true);
+  const initialStrikesRef = useRef(initialStrikes);
+  initialStrikesRef.current = initialStrikes;
   const onSubmitAnswerRef = useRef(onSubmitAnswer);
   onSubmitAnswerRef.current = onSubmitAnswer;
+  const [proctorStatus, setProctorStatus] = useState("Loading vision model...");
+  const [telemetry, setTelemetry] = useState<LiveProctorTelemetry | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState("");
   const [sttStatus, setSttStatus] = useState<SttStatus>(() => getSttState().status);
@@ -103,7 +147,17 @@ export function CameraMicRecorder({
         },
         mode
       );
-      await onSubmitAnswerRef.current(cleaned, metrics);
+      if (proctorRef.current) {
+        const pending = proctorRef.current.drainEvents();
+        const latestSnap = proctorRef.current.getSnapshot();
+        if (pending.length > 0 && onProctorBatchRef.current) {
+          await Promise.resolve(onProctorBatchRef.current(pending, latestSnap)).catch(() => {
+            proctorRef.current?.requeueEvents(pending);
+          });
+        }
+      }
+      const snapshot = proctorRef.current ? proctorRef.current.getSnapshot() : emptyProctorSnapshot();
+      await onSubmitAnswerRef.current(cleaned, metrics, snapshot);
       setTranscript("");
       setElapsedSec(0);
       speakingMsRef.current = 0;
@@ -259,6 +313,7 @@ export function CameraMicRecorder({
         streamRef.current = stream;
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
+          proctorRef.current?.attachVideo(videoRef.current);
         }
         setCameraReady(true);
       } catch {
@@ -309,6 +364,191 @@ export function CameraMicRecorder({
     startListening,
   ]);
   useEffect(() => {
+    const tracker = new InterviewProctorTracker();
+    tracker.seedStrikeCount(initialStrikesRef.current);
+    if (videoRef.current) {
+      tracker.attachVideo(videoRef.current);
+    }
+    proctorRef.current = tracker;
+    let active = true;
+    const bootGraceUntil = Date.now() + 1400;
+    tracker.warmup().then(() => {
+      if (active) setProctorStatus(tracker.getStatus());
+    });
+    const emitViolationUpdate = (needsAttention = true) => {
+      const snap = tracker.getSnapshot();
+      const inFs = Boolean(document.fullscreenElement);
+      onViolationStateRef.current?.({
+        strikeCount: snap.strike_count,
+        caughtCheating: snap.caught_cheating,
+        latestWarning: tracker.getLatestWarning(),
+        latestGuidance: tracker.getLatestGuidance(),
+        latestEventType: tracker.getLatestEventType(),
+        needsAttention,
+        inFullscreen: inFs,
+      });
+      if (snap.strike_count > lastReportedStrikesRef.current) {
+        lastReportedStrikesRef.current = snap.strike_count;
+        const events = tracker.drainEvents();
+        if (events.length > 0 || snap.caught_cheating) {
+          Promise.resolve(onProctorBatchRef.current?.(events, snap)).catch(() => {
+            tracker.requeueEvents(events);
+          });
+        }
+      }
+    };
+    const flushBatch = () => {
+      const events = tracker.drainEvents();
+      const snapshot = tracker.getSnapshot();
+      if (events.length === 0 && snapshot.frames_analyzed === 0) return;
+      Promise.resolve(onProctorBatchRef.current?.(events, snapshot)).catch(() => {
+        tracker.requeueEvents(events);
+      });
+    };
+    const handleVisibility = () => {
+      if (proctorPausedRef.current || Date.now() < bootGraceUntil) return;
+      if (document.hidden) {
+        tracker.recordTabSwitch(turnIndexRef.current, "Switched browser tab during live interview");
+        setProctorStatus("Stay on interview screen");
+        emitViolationUpdate(true);
+      }
+    };
+    const handleBlur = () => {
+      if (proctorPausedRef.current || Date.now() < bootGraceUntil) return;
+      tracker.recordTabSwitch(turnIndexRef.current, "Window lost focus during live interview");
+      setProctorStatus("Stay on interview screen");
+      emitViolationUpdate(true);
+    };
+    const handleFullscreenChange = () => {
+      const inFs = Boolean(document.fullscreenElement);
+      if (!proctorPausedRef.current && Date.now() >= bootGraceUntil && !inFs) {
+        tracker.recordFullscreenExit(turnIndexRef.current);
+        setProctorStatus("Stay in fullscreen mode");
+        emitViolationUpdate(true);
+      } else {
+        onViolationStateRef.current?.({
+          strikeCount: tracker.getSnapshot().strike_count,
+          caughtCheating: tracker.getSnapshot().caught_cheating,
+          latestWarning: tracker.getLatestWarning(),
+          latestGuidance: tracker.getLatestGuidance(),
+          latestEventType: tracker.getLatestEventType(),
+          needsAttention: !inFs,
+          inFullscreen: inFs,
+        });
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (proctorPausedRef.current) return;
+      const key = e.key.toLowerCase();
+      if (
+        e.key === "F12" ||
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && (key === "i" || key === "j" || key === "c")) ||
+        ((e.ctrlKey || e.metaKey) && key === "u")
+      ) {
+        e.preventDefault();
+        tracker.recordScreenOverlay(turnIndexRef.current, "Blocked developer tools / inspect shortcut");
+        emitViolationUpdate(true);
+      }
+    };
+    const handleContextMenu = (e: MouseEvent) => {
+      if (!proctorPausedRef.current) e.preventDefault();
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    window.addEventListener("blur", handleBlur);
+    window.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("contextmenu", handleContextMenu);
+    const syncTimer = window.setInterval(flushBatch, 4000);
+    return () => {
+      active = false;
+      window.clearInterval(syncTimer);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      window.removeEventListener("blur", handleBlur);
+      window.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("contextmenu", handleContextMenu);
+      flushBatch();
+    };
+  }, []);
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    vid.disablePictureInPicture = true;
+    const handleEnterPip = () => {
+      if (document.pictureInPictureElement) {
+        document.exitPictureInPicture().catch(() => {});
+      }
+      if (!proctorRef.current || proctorPausedRef.current) return;
+      proctorRef.current.recordScreenOverlay(turnIndexRef.current, "Attempted Picture-in-Picture / screen-on-screen overlay");
+      const snap = proctorRef.current.getSnapshot();
+      if (snap.strike_count > lastReportedStrikesRef.current) {
+        lastReportedStrikesRef.current = snap.strike_count;
+        const events = proctorRef.current.drainEvents();
+        if (events.length > 0 || snap.caught_cheating) {
+          Promise.resolve(onProctorBatchRef.current?.(events, snap)).catch(() => {
+            proctorRef.current?.requeueEvents(events);
+          });
+        }
+      }
+      onViolationStateRef.current?.({
+        strikeCount: snap.strike_count,
+        caughtCheating: snap.caught_cheating,
+        latestWarning: proctorRef.current.getLatestWarning(),
+        latestGuidance: proctorRef.current.getLatestGuidance(),
+        latestEventType: proctorRef.current.getLatestEventType(),
+        needsAttention: true,
+        inFullscreen: Boolean(document.fullscreenElement),
+      });
+    };
+    vid.addEventListener("enterpictureinpicture", handleEnterPip);
+    return () => vid.removeEventListener("enterpictureinpicture", handleEnterPip);
+  }, []);
+  useEffect(() => {
+    if (!cameraReady || proctorPaused) return;
+    const visionTimer = window.setInterval(() => {
+      if (!proctorRef.current || !videoRef.current) return;
+      const nextTelemetry = proctorRef.current.analyzeVideoFrame(
+        videoRef.current,
+        turnIndexRef.current,
+        overlayCanvasRef.current
+      );
+      setTelemetry(nextTelemetry);
+      setProctorStatus((prev) => (prev === nextTelemetry.status ? prev : nextTelemetry.status));
+      const env = detectEnvironmentViolations();
+      if (env.reasons.length > 0) {
+        if (env.pipActive && document.pictureInPictureElement) {
+          document.exitPictureInPicture().catch(() => {});
+        }
+        proctorRef.current.recordScreenOverlay(turnIndexRef.current, env.reasons[0]);
+      }
+      const snap = proctorRef.current.getSnapshot();
+      const strikeTriggered = snap.strike_count > lastReportedStrikesRef.current;
+      const alignmentChanged = nextTelemetry.aligned !== lastAlignedRef.current;
+      lastAlignedRef.current = nextTelemetry.aligned;
+      if (strikeTriggered) {
+        lastReportedStrikesRef.current = snap.strike_count;
+        const events = proctorRef.current.drainEvents();
+        if (events.length > 0 || snap.caught_cheating) {
+          Promise.resolve(onProctorBatchRef.current?.(events, snap)).catch(() => {
+            proctorRef.current?.requeueEvents(events);
+          });
+        }
+      }
+      if (strikeTriggered || alignmentChanged) {
+        onViolationStateRef.current?.({
+          strikeCount: snap.strike_count,
+          caughtCheating: snap.caught_cheating,
+          latestWarning: proctorRef.current.getLatestWarning(),
+          latestGuidance: proctorRef.current.getLatestGuidance(),
+          latestEventType: proctorRef.current.getLatestEventType(),
+          needsAttention: strikeTriggered || !nextTelemetry.aligned,
+          inFullscreen: Boolean(document.fullscreenElement),
+        });
+      }
+    }, 250);
+    return () => window.clearInterval(visionTimer);
+  }, [cameraReady, proctorPaused]);
+  useEffect(() => {
     if (!recording) return;
     const timer = window.setInterval(() => {
       setElapsedSec(Math.floor((Date.now() - recordingStartRef.current) / 1000));
@@ -338,11 +578,46 @@ export function CameraMicRecorder({
             autoPlay
             muted
             playsInline
+            disablePictureInPicture
             className="h-full w-full -scale-x-100 object-cover"
+          />
+          <canvas
+            ref={overlayCanvasRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full -scale-x-100"
           />
           {!cameraReady && (
             <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-ink-secondary">
               {cameraError || ""}
+            </div>
+          )}
+          {cameraReady && (
+            <div className="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2">
+              <div
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-sm ${
+                  proctorStatus.startsWith("Device") || proctorStatus.includes("missing") || proctorStatus.includes("error")
+                    ? "border-red-300 bg-red-50/95 text-status-fail"
+                    : proctorStatus.includes("active") || proctorStatus.includes("Active")
+                      ? "border-line bg-surface/90 text-accent"
+                      : "border-amber-300 bg-amber-50/95 text-status-warn"
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    proctorStatus.startsWith("Device") || proctorStatus.includes("missing") || proctorStatus.includes("error")
+                      ? "bg-status-fail"
+                      : proctorStatus.includes("active") || proctorStatus.includes("Active")
+                        ? "bg-status-pass"
+                        : "bg-status-warn"
+                  }`}
+                />
+                <span>{proctorStatus}</span>
+              </div>
+              {telemetry && (
+                <div className="rounded-full border border-line bg-surface/90 px-2.5 py-1 font-mono text-[11px] text-ink-primary backdrop-blur-sm">
+                  {telemetry.faceCount} face · Yaw {telemetry.yawDeg}° · {telemetry.gazeLabel}
+                </div>
+              )}
             </div>
           )}
           <div className="absolute bottom-3 left-3 flex items-center gap-2">
@@ -421,6 +696,32 @@ export function CameraMicRecorder({
             rows={4}
             value={transcript}
             onChange={(e) => setTranscript(e.target.value)}
+            onPaste={(e) => {
+              const pasted = e.clipboardData?.getData("text") || "";
+              if (pasted.trim().length > 0 && proctorRef.current) {
+                proctorRef.current.recordClipboardPaste(turnIndexRef.current, pasted.length);
+                setProctorStatus("Type your own answer");
+                const snap = proctorRef.current.getSnapshot();
+                if (snap.strike_count > lastReportedStrikesRef.current) {
+                  lastReportedStrikesRef.current = snap.strike_count;
+                  const events = proctorRef.current.drainEvents();
+                  if (events.length > 0 || snap.caught_cheating) {
+                    Promise.resolve(onProctorBatchRef.current?.(events, snap)).catch(() => {
+                      proctorRef.current?.requeueEvents(events);
+                    });
+                  }
+                }
+                onViolationStateRef.current?.({
+                  strikeCount: snap.strike_count,
+                  caughtCheating: snap.caught_cheating,
+                  latestWarning: proctorRef.current.getLatestWarning(),
+                  latestGuidance: proctorRef.current.getLatestGuidance(),
+                  latestEventType: proctorRef.current.getLatestEventType(),
+                  needsAttention: true,
+                  inFullscreen: Boolean(document.fullscreenElement),
+                });
+              }
+            }}
             disabled={disabled || submitting}
             placeholder="Type your response here and click Send answer now..."
             className="mt-2 w-full rounded-lg border border-line bg-inset/50 p-3 text-sm leading-relaxed text-ink-primary placeholder:text-ink-muted focus:border-accent focus:bg-surface focus:outline-none"

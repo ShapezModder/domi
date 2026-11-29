@@ -6,6 +6,8 @@ import type {
   InterviewMode,
   InterviewSession,
   InterviewTurn,
+  ProctorEventItem,
+  ProctorSnapshot,
   PublicProfile,
   PublicVerifiedReportResponse,
   ResumeJSON,
@@ -142,6 +144,7 @@ export async function submitTurn(
   payload: {
     answer_transcript: string;
     speech_metrics: SpeechMetrics;
+    proctoring_snapshot?: ProctorSnapshot;
   }
 ): Promise<{
   completed: boolean;
@@ -151,6 +154,19 @@ export async function submitTurn(
   turns: InterviewTurn[];
 }> {
   return requestJson(`/api/interviews/${interviewId}/turns`, token, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+export async function sendProctorTelemetry(
+  token: string,
+  interviewId: string,
+  payload: {
+    events: ProctorEventItem[];
+    snapshot: ProctorSnapshot;
+  }
+): Promise<{ saved_events: number; proctoring_summary: ProctorSnapshot }> {
+  return requestJson(`/api/interviews/${interviewId}/proctor`, token, {
     method: "POST",
     body: JSON.stringify(payload),
   });

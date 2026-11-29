@@ -24,3 +24,5 @@ next-env.d.ts
 Thumbs.db
 component.tsx
 usage.tsx
+tools/openface/
+openface/

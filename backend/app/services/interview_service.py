@@ -5,6 +5,7 @@ from app.schemas.models import (
     EvaluationScores,
     FinalReport,
     GeneratedQuestion,
+    IntegrityReportSummary,
     QuestionPillar,
     ResumeJSON,
 )
@@ -202,6 +203,7 @@ def normalize_final_report(
     raw_report: dict[str, Any],
     dimension_averages: dict[str, float],
     overall_score: float,
+    integrity: Optional[IntegrityReportSummary] = None,
 ) -> FinalReport:
     strengths = [str(x).strip() for x in (raw_report.get("top_strengths") or []) if str(x).strip()][:5]
     if not strengths:
@@ -233,4 +235,5 @@ def normalize_final_report(
         communication_and_confidence_summary=comm_summary,
         ethical_readiness_summary=ethical_summary,
         preparation_recommendations=recs,
+        integrity=integrity,
     )

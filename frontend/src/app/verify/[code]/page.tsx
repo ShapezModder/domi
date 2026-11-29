@@ -2,9 +2,11 @@
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { IntegrityAuditCard } from "@/components/IntegrityAuditCard";
 import { ReportSkeleton } from "@/components/PageSkeleton";
 import { PrintableReportSheet } from "@/components/PrintableReportSheet";
 import { verifyPublicReport } from "@/lib/api";
+import { sanitizeExecutiveSummary } from "@/lib/integrityDisplay";
 import type { PublicVerifiedReportResponse } from "@/lib/types";
 const DIMENSION_NAMES: Record<string, string> = {
   technical_correctness: "Technical correctness",
@@ -96,7 +98,7 @@ export default function PublicVerifyReportPage() {
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-surface p-6">
               <div className="max-w-2xl">
                 <p className="text-xs font-medium uppercase tracking-wider text-ink-muted">Executive summary</p>
-                <p className="mt-2 text-sm leading-relaxed text-ink-primary">{data.report.executive_summary}</p>
+                <p className="mt-2 text-sm leading-relaxed text-ink-primary">{sanitizeExecutiveSummary(data.report.executive_summary)}</p>
               </div>
               <div className="rounded-xl border border-line bg-accent-tint px-6 py-4 text-center">
                 <div className="font-mono text-3xl font-semibold tabular-nums text-accent">
@@ -169,6 +171,7 @@ export default function PublicVerifyReportPage() {
                 ))}
               </ol>
             </section>
+            <IntegrityAuditCard integrity={data.report.integrity} />
             {(data.turns ?? []).filter((t) => Boolean(t.evaluation || t.answer_transcript)).length > 0 && (
               <section className="space-y-4">
                 <h2 className="text-lg font-semibold text-ink-primary">Question-by-question review</h2>
@@ -195,6 +198,28 @@ export default function PublicVerifyReportPage() {
                       )}
                       {turn.evaluation && (
                         <div className="mt-4 space-y-3 border-t border-line pt-4">
+                          {turn.evaluation.authenticity && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-inset/70 px-3 py-2 text-xs">
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 font-semibold ${
+                                  turn.evaluation.authenticity.classification === "human"
+                                    ? "bg-emerald-50 text-status-pass"
+                                    : turn.evaluation.authenticity.classification === "mixed"
+                                      ? "bg-amber-50 text-status-warn"
+                                      : "bg-red-50 text-status-fail"
+                                }`}
+                              >
+                                {turn.evaluation.authenticity.classification === "human"
+                                  ? "Human Authentic"
+                                  : turn.evaluation.authenticity.classification === "mixed"
+                                    ? "Mixed Signals"
+                                    : "Likely AI-Assisted"}
+                              </span>
+                              <span className="font-mono text-ink-secondary">
+                                Human: {turn.evaluation.authenticity.human_likelihood.toFixed(0)}% · Plagiarism: {turn.evaluation.authenticity.plagiarism_score.toFixed(0)}%
+                              </span>
+                            </div>
+                          )}
                           <div className="grid gap-2 text-xs sm:grid-cols-3 lg:grid-cols-6">
                             <div className="rounded-lg border border-line bg-inset px-3 py-2">
                               <span className="text-ink-muted">Technical</span>

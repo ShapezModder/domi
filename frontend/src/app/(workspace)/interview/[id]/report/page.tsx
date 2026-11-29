@@ -5,9 +5,11 @@ import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { useAuth } from "@/components/AuthProvider";
 import { EvaluationCard } from "@/components/EvaluationCard";
+import { IntegrityAuditCard } from "@/components/IntegrityAuditCard";
 import { ReportSkeleton } from "@/components/PageSkeleton";
 import { PrintableReportSheet } from "@/components/PrintableReportSheet";
 import { completeInterview, getInterview } from "@/lib/api";
+import { sanitizeExecutiveSummary } from "@/lib/integrityDisplay";
 import type { FinalReport, InterviewSession, InterviewTurn, VerifiedReportMeta } from "@/lib/types";
 const DIMENSION_NAMES: Record<string, string> = {
   technical_correctness: "Technical correctness",
@@ -116,7 +118,7 @@ export default function FinalReportPage() {
                   Overall readiness score
                 </h1>
                 <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-ink-secondary">
-                  {report.executive_summary}
+                  {sanitizeExecutiveSummary(report.executive_summary)}
                 </p>
               </div>
               <div className="rounded-xl border border-line bg-accent-tint px-6 py-4 text-center">
@@ -194,6 +196,7 @@ export default function FinalReportPage() {
                 ))}
               </ol>
             </section>
+            <IntegrityAuditCard integrity={report.integrity} />
             {verifiedMeta && verifyUrl && (
               <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-surface p-6">
                 <div className="space-y-1">

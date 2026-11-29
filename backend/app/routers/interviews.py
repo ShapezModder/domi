@@ -1,11 +1,25 @@
 from datetime import datetime, timezone
 from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
 from app.core.config import Settings, get_settings
 from app.core.database import BaseStore, get_store
 from app.core.security import AuthenticatedUser, get_current_user
-from app.schemas.models import InterviewCreateRequest, ResumeJSON, TurnSubmitRequest
+from app.schemas.models import (
+    InterviewCreateRequest,
+    ProctorTelemetryRequest,
+    ResumeJSON,
+    TurnSubmitRequest,
+)
+from app.services.authenticity_service import analyze_response_authenticity
 from app.services.groq_service import GroqService, get_groq_service
+from app.services.openface_service import (
+    build_integrity_report_summary,
+    decode_snapshot_data_url,
+    merge_proctoring_summary,
+    parse_openface_csv,
+    resolve_openface_binary,
+)
 from app.services.interview_service import (
     adapt_difficulty,
     compute_dimension_averages,
@@ -23,6 +37,9 @@ from app.services.prompts import (
 )
 from app.services.report_signing import generate_verification_code, sign_report
 router = APIRouter(prefix="/api/interviews", tags=["interviews"])
+class OpenFaceCsvRequest(BaseModel):
+    csv_text: str = Field(min_length=10, max_length=200000)
+    turn_index: int = Field(default=0, ge=0, le=20)
 def _authorize_interview(store: BaseStore, interview_id: str, user_id: str) -> dict[str, Any]:
     interview = store.get_interview(interview_id)
     if not interview:
@@ -126,6 +143,12 @@ async def submit_turn(
             status_code=status.HTTP_409_CONFLICT,
             detail="Interview session is already completed",
         )
+    summary = interview.get("proctoring_summary") or {}
+    if summary.get("caught_cheating") or int(summary.get("strike_count") or 0) > 5:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Session paused after repeated off-screen focus or environment interruptions.",
+        )
     turns = store.list_turns(interview_id)
     active_turn = next((t for t in turns if t.get("answer_transcript") is None), None)
     if active_turn is None:
@@ -171,12 +194,29 @@ async def submit_turn(
     raw_result = await groq.complete_json(messages=messages, temperature=0.3, max_tokens=1300)
     raw_eval = raw_result.get("evaluation") if isinstance(raw_result.get("evaluation"), dict) else raw_result
     evaluation = normalize_evaluation_payload(raw_eval, pillar=active_turn["pillar"])
+    ai_hint = raw_eval.get("ai_likelihood_hint") if isinstance(raw_eval.get("ai_likelihood_hint"), (int, float)) else None
+    prior_answered = [t for t in turns if t.get("answer_transcript") is not None]
+    authenticity = analyze_response_authenticity(
+        transcript=body.answer_transcript,
+        speech_metrics=body.speech_metrics,
+        resume=resume,
+        prior_turns=prior_answered,
+        proctor_snapshot=body.proctoring_snapshot,
+        llm_ai_hint=ai_hint,
+    )
+    evaluation.authenticity = authenticity
+    eval_dict = evaluation.model_dump()
+    if body.proctoring_snapshot is not None:
+        merged_summary = merge_proctoring_summary(interview.get("proctoring_summary"), body.proctoring_snapshot)
+        store.update_interview(interview_id, {"proctoring_summary": merged_summary})
     updated_turn = store.update_turn(
         active_turn["id"],
         {
             "answer_transcript": body.answer_transcript,
             "speech_metrics": body.speech_metrics.model_dump(),
-            "evaluation": evaluation.model_dump(),
+            "evaluation": eval_dict,
+            "authenticity": authenticity.model_dump(),
+            "proctoring_snapshot": body.proctoring_snapshot.model_dump() if body.proctoring_snapshot else None,
             "score": evaluation.scores.overall_score,
         },
     )
@@ -202,9 +242,115 @@ async def submit_turn(
     return {
         "completed": not has_next,
         "evaluated_turn": updated_turn,
-        "evaluation": evaluation.model_dump(),
+        "evaluation": eval_dict,
         "current_turn": next_turn,
         "turns": all_turns,
+    }
+MAX_CAPTURES_PER_INTERVIEW = 12
+HIGH_PRIORITY_CAPTURE_EVENTS = {"device_detected", "multiple_faces", "fullscreen_exit", "screen_overlay"}
+@router.post("/{interview_id}/proctor")
+async def record_proctor_telemetry(
+    interview_id: str,
+    body: ProctorTelemetryRequest,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    store: BaseStore = Depends(get_store),
+) -> dict[str, Any]:
+    user = store.get_or_create_user(auth_user.firebase_uid, auth_user.email, auth_user.name)
+    interview = _authorize_interview(store, interview_id, user["id"])
+    now_iso = datetime.now(timezone.utc).isoformat()
+    prev_summary = interview.get("proctoring_summary") or {}
+    existing_captures = list(interview.get("proctoring_captures") or prev_summary.get("captures") or [])
+    processed_events: list[dict[str, Any]] = []
+    new_captures: list[dict[str, Any]] = []
+    for ev in body.events:
+        ev_dict = ev.model_dump(exclude={"snapshot_data_url"})
+        metrics_dict = dict(ev_dict.get("metrics") or {})
+        ev_occurred_at = ev.occurred_at or now_iso
+        ev_dict["occurred_at"] = ev_occurred_at
+        total_so_far = len(existing_captures) + len(new_captures)
+        can_upload_more = total_so_far < MAX_CAPTURES_PER_INTERVIEW or ev.event_type in HIGH_PRIORITY_CAPTURE_EVENTS
+        final_url = str(ev.snapshot_url or "")
+        if not final_url and ev.snapshot_data_url and can_upload_more:
+            decoded = decode_snapshot_data_url(ev.snapshot_data_url)
+            if decoded:
+                img_bytes, content_type = decoded
+                uploaded_url = store.upload_proctoring_snapshot(
+                    interview_id=interview_id,
+                    user_id=user["id"],
+                    image_bytes=img_bytes,
+                    content_type=content_type,
+                )
+                if uploaded_url:
+                    final_url = uploaded_url
+                elif len(ev.snapshot_data_url) <= 36000:
+                    final_url = ev.snapshot_data_url
+        if final_url:
+            ev_dict["snapshot_url"] = final_url
+            metrics_dict["snapshot_url"] = final_url
+            new_captures.append(
+                {
+                    "turn_index": int(ev.turn_index),
+                    "event_type": ev.event_type,
+                    "detail": ev.detail,
+                    "image_url": final_url,
+                    "occurred_at": ev_occurred_at,
+                }
+            )
+        ev_dict["metrics"] = metrics_dict
+        processed_events.append(ev_dict)
+    saved_events = store.add_proctoring_events(
+        interview_id=interview_id,
+        user_id=user["id"],
+        events=processed_events,
+    )
+    combined_captures = [*existing_captures, *new_captures]
+    if len(combined_captures) > MAX_CAPTURES_PER_INTERVIEW:
+        high_caps = [c for c in combined_captures if c.get("event_type") in HIGH_PRIORITY_CAPTURE_EVENTS]
+        other_caps = [c for c in combined_captures if c.get("event_type") not in HIGH_PRIORITY_CAPTURE_EVENTS]
+        kept_high = high_caps[-MAX_CAPTURES_PER_INTERVIEW:]
+        slots_left = max(0, MAX_CAPTURES_PER_INTERVIEW - len(kept_high))
+        kept_other = other_caps[-slots_left:] if slots_left > 0 else []
+        kept_urls = {c.get("image_url") for c in [*kept_high, *kept_other] if c.get("image_url")}
+        evicted_urls = [c.get("image_url") for c in combined_captures if c.get("image_url") and c.get("image_url") not in kept_urls]
+        if evicted_urls:
+            store.delete_proctoring_snapshots([u for u in evicted_urls if isinstance(u, str)])
+        merged_captures = sorted([*kept_high, *kept_other], key=lambda item: str(item.get("occurred_at") or ""))
+    else:
+        merged_captures = combined_captures
+    merged_summary = merge_proctoring_summary(prev_summary, body.snapshot, captures=merged_captures)
+    store.update_interview(
+        interview_id,
+        {
+            "proctoring_summary": merged_summary,
+            "proctoring_captures": merged_captures,
+        },
+    )
+    return {
+        "saved_events": len(saved_events) or len(processed_events),
+        "captures_saved": len(new_captures),
+        "proctoring_summary": merged_summary,
+    }
+@router.post("/{interview_id}/openface-csv")
+async def ingest_openface_csv(
+    interview_id: str,
+    body: OpenFaceCsvRequest,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    store: BaseStore = Depends(get_store),
+) -> dict[str, Any]:
+    user = store.get_or_create_user(auth_user.firebase_uid, auth_user.email, auth_user.name)
+    interview = _authorize_interview(store, interview_id, user["id"])
+    snapshot, events = parse_openface_csv(body.csv_text, turn_index=body.turn_index)
+    saved_events = store.add_proctoring_events(
+        interview_id=interview_id,
+        user_id=user["id"],
+        events=[ev.model_dump() for ev in events],
+    )
+    merged_summary = merge_proctoring_summary(interview.get("proctoring_summary"), snapshot)
+    store.update_interview(interview_id, {"proctoring_summary": merged_summary})
+    return {
+        "frames_parsed": snapshot.frames_analyzed,
+        "saved_events": len(saved_events) or len(events),
+        "proctoring_summary": merged_summary,
     }
 def _ensure_verified_report(
     store: BaseStore,
@@ -273,36 +419,82 @@ async def complete_interview(
             "verified_report": verified_report,
             "turns": turns,
         }
-    if not answered_turns:
+    proctor_summary = interview.get("proctoring_summary") or {}
+    proctor_events = store.list_proctoring_events(interview_id)
+    proctor_captures = interview.get("proctoring_captures") or proctor_summary.get("captures") or []
+    integrity = build_integrity_report_summary(
+        summary_raw=proctor_summary,
+        events=proctor_events,
+        answered_turns=answered_turns,
+        openface_binary_present=bool(resolve_openface_binary(settings)),
+        captures_raw=proctor_captures,
+    )
+    if not answered_turns and not integrity.caught_cheating:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Cannot generate report before answering at least one question",
         )
-    dim_averages, overall_score = compute_dimension_averages(answered_turns)
-    turn_summaries = [
-        {
-            "turn": t["turn_index"] + 1,
-            "pillar": t["pillar"],
-            "focus_topic": t.get("focus_topic", ""),
-            "score": t.get("score"),
-            "strengths": (t.get("evaluation") or {}).get("strengths", []),
-            "gaps": (t.get("evaluation") or {}).get("areas_of_improvement", []),
-            "delivery": (t.get("evaluation") or {}).get("delivery_feedback", ""),
-            "ethics": (t.get("evaluation") or {}).get("ethical_assessment"),
+    if not answered_turns and integrity.caught_cheating:
+        overall_score = 0.0
+        dim_averages = {
+            "technical_correctness": 0.0,
+            "conceptual_understanding": 0.0,
+            "clarity_of_explanation": 0.0,
+            "completeness": 0.0,
+            "smoothness_and_confidence": 0.0,
+            "ethical_correctness": 0.0,
         }
-        for t in answered_turns
-    ]
-    messages = build_final_report_messages(
-        role=interview["role"],
-        difficulty=interview["difficulty"],
-        interests=interview.get("interests") or [],
-        dimension_averages=dim_averages,
-        overall_score=overall_score,
-        turn_summaries=turn_summaries,
-    )
-    raw_report = await groq.complete_json(messages=messages, temperature=0.35, max_tokens=1100)
-    final_report = normalize_final_report(raw_report, dim_averages, overall_score)
-    report_dict = final_report.model_dump()
+        final_report = normalize_final_report(
+            {
+                "executive_summary": (
+                    "SESSION PAUSED · FOCUS & ENVIRONMENT NOTICE: This interview session was automatically paused "
+                    "after repeated off-screen gaze or environment interruptions before completing questions."
+                ),
+                "top_strengths": ["None recorded prior to session pause."],
+                "priority_gaps": integrity.flagged_findings[:4] or ["Maintain camera presence, fullscreen lock, and direct eye contact with the screen."],
+                "communication_and_confidence_summary": "Session paused before spoken evaluation completed due to repeated focus or environment interruptions.",
+                "ethical_readiness_summary": "Attention and environment captures were recorded separately in the Focus & Camera Captures column.",
+                "preparation_recommendations": [
+                    "Remain inside fullscreen and look directly into the screen without switching tabs or opening overlays.",
+                    "Keep only your face centered on camera with no phones, notes, or external devices visible.",
+                ],
+            },
+            dim_averages,
+            overall_score,
+            integrity=integrity,
+        )
+        report_dict = final_report.model_dump()
+    else:
+        dim_averages, overall_score = compute_dimension_averages(answered_turns)
+        turn_summaries = [
+            {
+                "turn": t["turn_index"] + 1,
+                "pillar": t["pillar"],
+                "focus_topic": t.get("focus_topic", ""),
+                "score": t.get("score"),
+                "strengths": (t.get("evaluation") or {}).get("strengths", []),
+                "gaps": (t.get("evaluation") or {}).get("areas_of_improvement", []),
+                "delivery": (t.get("evaluation") or {}).get("delivery_feedback", ""),
+                "ethics": (t.get("evaluation") or {}).get("ethical_assessment"),
+            }
+            for t in answered_turns
+        ]
+        messages = build_final_report_messages(
+            role=interview["role"],
+            difficulty=interview["difficulty"],
+            interests=interview.get("interests") or [],
+            dimension_averages=dim_averages,
+            overall_score=overall_score,
+            turn_summaries=turn_summaries,
+        )
+        raw_report = await groq.complete_json(messages=messages, temperature=0.35, max_tokens=1100)
+        final_report = normalize_final_report(raw_report, dim_averages, overall_score, integrity=integrity)
+        if integrity.caught_cheating:
+            final_report.executive_summary = (
+                f"SESSION PAUSED · FOCUS & ENVIRONMENT NOTICE: Session paused after repeated off-screen focus or environment interruptions. "
+                f"{final_report.executive_summary}"
+            )[:1500]
+        report_dict = final_report.model_dump()
     updated_interview = store.update_interview(
         interview_id,
         {

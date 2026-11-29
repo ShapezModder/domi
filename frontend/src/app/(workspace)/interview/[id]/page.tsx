@@ -1,13 +1,14 @@
 "use client";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { CameraMicRecorder } from "@/components/CameraMicRecorder";
 import { EvaluationCard } from "@/components/EvaluationCard";
 import { RoomSkeleton } from "@/components/PageSkeleton";
-import { completeInterview, getInterview, submitTurn } from "@/lib/api";
+import { PreInterviewGate } from "@/components/PreInterviewGate";
+import { completeInterview, getInterview, sendProctorTelemetry, submitTurn } from "@/lib/api";
 import { speakMayaTurn, stopMayaSpeaking, stripVoiceTags } from "@/lib/ttsClient";
-import type { EvaluationResult, InterviewSession, InterviewTurn, SpeechMetrics } from "@/lib/types";
+import type { EvaluationResult, InterviewSession, InterviewTurn, ProctorEventItem, ProctorSnapshot, SpeechMetrics } from "@/lib/types";
 const PILLAR_LABELS: Record<string, string> = {
   resume: "Intro & background",
   domain: "Expertise & depth",
@@ -29,6 +30,11 @@ export default function LiveInterviewPage() {
   const [busy, setBusy] = useState(true);
   const [finishing, setFinishing] = useState(false);
   const [error, setError] = useState("");
+  const [gatePassed, setGatePassed] = useState(false);
+  const [strikeCount, setStrikeCount] = useState(0);
+  const [focusGuidance, setFocusGuidance] = useState("");
+  const [pausedByFocus, setPausedByFocus] = useState(false);
+  const [inFullscreen, setInFullscreen] = useState(true);
   useEffect(() => {
     if (!loading && !user) {
       router.replace("/auth");
@@ -49,6 +55,15 @@ export default function LiveInterviewPage() {
         setInterview(data.interview);
         setTurns(data.turns);
         setCurrentTurn(data.current_turn);
+        const existingProctor = data.interview.proctoring_summary;
+        if (existingProctor) {
+          setStrikeCount(existingProctor.strike_count || 0);
+          if (existingProctor.caught_cheating || (existingProctor.strike_count || 0) > 5) {
+            setPausedByFocus(true);
+            setFocusGuidance("Please look into the screen and keep your environment free of distractions.");
+            setGatePassed(true);
+          }
+        }
       } catch (err) {
         if (active) setError(err instanceof Error ? err.message : "Could not load interview");
       } finally {
@@ -60,7 +75,7 @@ export default function LiveInterviewPage() {
     };
   }, [loading, user, interviewId, getIdToken, router]);
   useEffect(() => {
-    if (!voiceReadout || !currentTurn) {
+    if (!gatePassed || pausedByFocus || !voiceReadout || !currentTurn) {
       stopMayaSpeaking();
       setInterviewerSpeaking(false);
       return;
@@ -85,7 +100,7 @@ export default function LiveInterviewPage() {
       stopMayaSpeaking();
       setInterviewerSpeaking(false);
     };
-  }, [currentTurn, voiceReadout, getIdToken]);
+  }, [gatePassed, pausedByFocus, currentTurn, voiceReadout, getIdToken]);
   const handleFinalize = async (tokenOverride?: string) => {
     setFinishing(true);
     setError("");
@@ -99,12 +114,28 @@ export default function LiveInterviewPage() {
       setFinishing(false);
     }
   };
-  const handleAnswerSubmit = async (transcript: string, metrics: SpeechMetrics) => {
+  const handleProctorBatch = useCallback(
+    async (events: ProctorEventItem[], snapshot: ProctorSnapshot) => {
+      try {
+        const token = await getIdToken();
+        if (!token || !interviewId) return;
+        await sendProctorTelemetry(token, interviewId, { events, snapshot });
+      } catch {
+      }
+    },
+    [getIdToken, interviewId]
+  );
+  const handleAnswerSubmit = async (
+    transcript: string,
+    metrics: SpeechMetrics,
+    proctorSnapshot: ProctorSnapshot
+  ) => {
     const token = await getIdToken();
     if (!token) throw new Error("Session expired. Please sign in again.");
     const res = await submitTurn(token, interviewId, {
       answer_transcript: transcript,
       speech_metrics: metrics,
+      proctoring_snapshot: proctorSnapshot,
     });
     setTurns(res.turns);
     if (interview?.mode === "coaching") {
@@ -117,6 +148,40 @@ export default function LiveInterviewPage() {
     }
     setCurrentTurn(res.current_turn);
   };
+  const handleViolationState = useCallback(
+    (state: {
+      strikeCount: number;
+      caughtCheating: boolean;
+      latestWarning: string;
+      latestGuidance: string;
+      latestEventType: string;
+      needsAttention: boolean;
+      inFullscreen: boolean;
+    }) => {
+      setStrikeCount(state.strikeCount);
+      setInFullscreen(state.inFullscreen);
+      if (state.caughtCheating) {
+        setPausedByFocus(true);
+        setFocusGuidance(
+          state.latestGuidance || "Look into the screen and do not look anywhere else during the interview."
+        );
+        stopMayaSpeaking();
+        setInterviewerSpeaking(false);
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        }
+        return;
+      }
+      if (state.needsAttention) {
+        setFocusGuidance(
+          state.latestGuidance || "Look into the screen — please do not look anywhere else."
+        );
+      } else if (state.inFullscreen) {
+        setFocusGuidance("");
+      }
+    },
+    []
+  );
   if (busy) {
     return <RoomSkeleton />;
   }
@@ -131,8 +196,34 @@ export default function LiveInterviewPage() {
   const answeredCount = turns.filter((t) => Boolean(t.evaluation)).length;
   const handleLeaveInterview = () => {
     stopMayaSpeaking();
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
     router.push("/dashboard");
   };
+  const handleReenterFullscreen = async () => {
+    try {
+      if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+        setInFullscreen(true);
+      }
+    } catch {
+    }
+  };
+  if (interview && !gatePassed && !pausedByFocus) {
+    return (
+      <PreInterviewGate
+        role={interview.role}
+        difficulty={interview.difficulty}
+        totalQuestions={interview.total_questions}
+        onEnterRoom={() => {
+          setInFullscreen(true);
+          setGatePassed(true);
+        }}
+        onLeave={handleLeaveInterview}
+      />
+    );
+  }
   return (
     <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
@@ -174,7 +265,65 @@ export default function LiveInterviewPage() {
             {error}
           </div>
         )}
-        {finishing || !currentTurn ? (
+        {focusGuidance && !pausedByFocus && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-status-warn"
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-status-warn" />
+              <span>
+                <strong>Focus Guidance:</strong> {focusGuidance}
+              </span>
+            </div>
+            <span className="font-medium">
+              Look into the screen · Do not look elsewhere
+            </span>
+          </div>
+        )}
+        {!inFullscreen && !pausedByFocus && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs text-status-fail">
+            <span>Fullscreen mode was exited. Return to fullscreen and look into the screen to continue answering.</span>
+            <button
+              type="button"
+              onClick={handleReenterFullscreen}
+              className="rounded-lg bg-status-fail px-3.5 py-1.5 font-semibold text-white"
+            >
+              Return to Fullscreen
+            </button>
+          </div>
+        )}
+        {pausedByFocus ? (
+          <div className="mx-auto max-w-2xl rounded-2xl border border-amber-300 bg-amber-50/70 p-7 text-center">
+            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-status-warn">
+              Session Paused · Focus &amp; Environment Review
+            </p>
+            <h2 className="mt-2 text-xl font-semibold text-ink-primary">
+              Interview paused after repeated off-screen focus or environment interruptions
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
+              Please ensure you remain in fullscreen, keep your face centered, and look into the screen. Captured snapshots and session notes are included in your report.
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <button
+                type="button"
+                disabled={finishing}
+                onClick={() => handleFinalize()}
+                className="rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-white hover:bg-accent-hover disabled:opacity-50"
+              >
+                {finishing ? "Generating report..." : "Finalize & View Report"}
+              </button>
+              <button
+                type="button"
+                onClick={handleLeaveInterview}
+                className="rounded-xl border border-line bg-surface px-4 py-2.5 text-sm font-medium text-ink-secondary hover:text-ink-primary"
+              >
+                Back to dashboard
+              </button>
+            </div>
+          </div>
+        ) : finishing || !currentTurn ? (
           <div className="rounded-xl border border-line bg-surface p-8 text-center">
             <p className="text-base font-medium text-ink-primary">Wrapping up your interview</p>
             <p className="mt-1 text-sm text-ink-secondary">
@@ -226,9 +375,14 @@ export default function LiveInterviewPage() {
             </div>
             <div className="lg:col-span-7">
               <CameraMicRecorder
-                disabled={!currentTurn || finishing}
+                disabled={!currentTurn || finishing || pausedByFocus || !inFullscreen}
+                proctorPaused={pausedByFocus || finishing}
+                initialStrikes={strikeCount}
                 interviewerSpeaking={interviewerSpeaking}
                 turnKey={currentTurn.id}
+                turnIndex={currentTurn.turn_index}
+                onProctorBatch={handleProctorBatch}
+                onViolationState={handleViolationState}
                 onSubmitAnswer={handleAnswerSubmit}
               />
             </div>

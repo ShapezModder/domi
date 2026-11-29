@@ -1,3 +1,4 @@
+import base64
 import uuid
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -17,6 +18,9 @@ class InMemoryStore(BaseStore):
         self.interviews: dict[str, dict[str, Any]] = {}
         self.turns: dict[str, list[dict[str, Any]]] = {}
         self.verified_reports: dict[str, dict[str, Any]] = {}
+        self.proctoring_events: dict[str, list[dict[str, Any]]] = {}
+        self.snapshot_uploads: list[dict[str, Any]] = []
+        self.deleted_snapshots: list[str] = []
     def get_or_create_user(self, firebase_uid: str, email: str, full_name: str) -> dict[str, Any]:
         for user in self.users.values():
             if user["firebase_uid"] == firebase_uid:
@@ -124,6 +128,42 @@ class InMemoryStore(BaseStore):
         return None
     def get_verified_report_by_code(self, verification_code: str) -> Optional[dict[str, Any]]:
         return self.verified_reports.get(verification_code)
+    def add_proctoring_events(self, interview_id: str, user_id: str, events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        bucket = self.proctoring_events.setdefault(interview_id, [])
+        inserted = []
+        for ev in events:
+            row = {
+                "id": str(uuid.uuid4()),
+                "interview_id": interview_id,
+                "user_id": user_id,
+                "occurred_at": ev.get("occurred_at") or datetime.now(timezone.utc).isoformat(),
+                **ev,
+            }
+            bucket.append(row)
+            inserted.append(row)
+        return inserted
+    def list_proctoring_events(self, interview_id: str) -> list[dict[str, Any]]:
+        return list(self.proctoring_events.get(interview_id, []))
+    def upload_proctoring_snapshot(
+        self,
+        interview_id: str,
+        user_id: str,
+        image_bytes: bytes,
+        content_type: str = "image/jpeg",
+    ) -> Optional[str]:
+        idx = len(self.snapshot_uploads) + 1
+        self.snapshot_uploads.append(
+            {
+                "interview_id": interview_id,
+                "user_id": user_id,
+                "size": len(image_bytes),
+                "content_type": content_type,
+            }
+        )
+        ext = "webp" if content_type == "image/webp" else "jpg"
+        return f"https://mock-supabase.local/storage/v1/object/public/proctor-snapshots/{user_id}/{interview_id}/snap-{idx}.{ext}"
+    def delete_proctoring_snapshots(self, image_urls: list[str]) -> None:
+        self.deleted_snapshots.extend(image_urls)
 class FakeGroqService(GroqService):
     def __init__(self, responses: Optional[list[dict[str, Any]]] = None) -> None:
         super().__init__(api_key="test-key")
@@ -611,3 +651,381 @@ def test_t13_unique_username_conflict_and_availability_check(test_env):
         },
     )
     assert conflict.status_code == 409
+def test_t14_proctoring_openface_telemetry_ai_and_plagiarism(test_env):
+    client, _, fake_groq, _ = test_env
+    fake_groq.responses = [
+        {
+            "pillar": "resume",
+            "difficulty": "intermediate",
+            "focus_topic": "CAP Theorem",
+            "question_text": "Explain what the CAP theorem means for a distributed database.",
+        },
+        {
+            "evaluation": {
+                "scores": {
+                    "technical_correctness": 7.5,
+                    "conceptual_understanding": 7.5,
+                    "clarity_of_explanation": 8.0,
+                    "completeness": 7.5,
+                    "smoothness_and_confidence": 8.0,
+                },
+                "strengths": ["Clear definition"],
+                "areas_of_improvement": ["Give a real system example"],
+                "delivery_feedback": "Consistent delivery.",
+                "improved_sample_answer": "For example, Dynamo chooses AP while Spanner chooses CP.",
+                "ai_likelihood_hint": 88,
+            },
+            "next_question": {
+                "pillar": "domain",
+                "difficulty": "intermediate",
+                "focus_topic": "Caching",
+                "question_text": "How do you prevent stale cache reads?",
+            },
+        },
+        {
+            "executive_summary": "Candidate completed the technical interview with proctoring anomalies flagged.",
+            "top_strengths": ["Structured definitions"],
+            "priority_gaps": ["Original personal examples"],
+            "communication_and_confidence_summary": "Steadily delivered.",
+            "ethical_readiness_summary": "Needs authentic unassisted verification.",
+            "preparation_recommendations": ["Avoid external devices during interviews.", "Explain projects in your own words."],
+        },
+    ]
+    created = client.post(
+        "/api/interviews",
+        json={"role": "Backend Developer", "difficulty": "intermediate", "mode": "coaching", "total_questions": 4},
+    )
+    assert created.status_code == 201
+    interview_id = created.json()["interview"]["id"]
+    proctor_res = client.post(
+        f"/api/interviews/{interview_id}/proctor",
+        json={
+            "events": [
+                {
+                    "turn_index": 0,
+                    "event_type": "look_away",
+                    "severity": "medium",
+                    "confidence": 0.92,
+                    "detail": "Looked right (26 deg yaw)",
+                    "metrics": {"pose_Rx": 0.08, "pose_Ry": 0.45, "pose_Rz": 0.02, "gaze_angle_x": 0.42, "gaze_angle_y": 0.05, "confidence": 0.92, "face_count": 1},
+                },
+                {
+                    "turn_index": 0,
+                    "event_type": "device_detected",
+                    "severity": "high",
+                    "confidence": 0.81,
+                    "detail": "External device detected: cell phone (81%)",
+                    "metrics": {"detected_label": "cell phone"},
+                },
+            ],
+            "snapshot": {
+                "frames_analyzed": 20,
+                "on_screen_frames": 14,
+                "look_away_events": 1,
+                "device_detections": 1,
+                "detected_devices": ["cell phone"],
+            },
+        },
+    )
+    assert proctor_res.status_code == 200
+    assert proctor_res.json()["proctoring_summary"]["device_detections"] == 1
+    csv_res = client.post(
+        f"/api/interviews/{interview_id}/openface-csv",
+        json={
+            "turn_index": 0,
+            "csv_text": "frame,timestamp,confidence,success,gaze_angle_x,gaze_angle_y,pose_Rx,pose_Ry,pose_Rz\n1,0.5,0.95,1,0.05,0.02,0.02,0.03,0.01\n2,4.5,0.93,1,0.44,0.04,0.05,0.45,0.02\n",
+        },
+    )
+    assert csv_res.status_code == 200
+    assert csv_res.json()["frames_parsed"] == 2
+    answer_text = (
+        "1. **Overview**: The CAP theorem states that a distributed data store can simultaneously provide at most two of three guarantees "
+        "consistency availability and partition tolerance. Furthermore, it is crucial to note a holistic approach ensures seamless integration."
+    )
+    turn_res = client.post(
+        f"/api/interviews/{interview_id}/turns",
+        json={
+            "answer_transcript": answer_text,
+            "speech_metrics": sample_speech_metrics(),
+            "proctoring_snapshot": {
+                "frames_analyzed": 20,
+                "on_screen_frames": 14,
+                "look_away_events": 2,
+                "device_detections": 1,
+                "clipboard_pastes": 1,
+                "detected_devices": ["cell phone"],
+            },
+        },
+    )
+    assert turn_res.status_code == 200
+    auth_meta = turn_res.json()["evaluation"]["authenticity"]
+    assert auth_meta["classification"] == "likely_ai"
+    assert auth_meta["plagiarism_score"] >= 35.0
+    comp_res = client.post(f"/api/interviews/{interview_id}/complete")
+    assert comp_res.status_code == 200
+    integrity = comp_res.json()["final_report"]["integrity"]
+    assert integrity["status"] == "flagged"
+    assert integrity["device_detections"] >= 1
+    assert "cell phone" in integrity["detected_devices"]
+    assert integrity["ai_response_classification"] == "likely_ai"
+    assert len(integrity["timeline_events"]) >= 2
+    code = comp_res.json()["verified_report"]["verification_code"]
+    pub_res = client.get(f"/api/reports/verify/{code}")
+    assert pub_res.status_code == 200
+    assert pub_res.json()["report"]["integrity"]["device_detections"] >= 1
+    assert len(pub_res.json()["turns"]) >= 1
+def test_t15_fullscreen_exit_and_six_strikes_auto_pauses_session(test_env):
+    client, _, fake_groq, _ = test_env
+    fake_groq.responses = [
+        {
+            "pillar": "resume",
+            "difficulty": "intermediate",
+            "focus_topic": "System Design",
+            "question_text": "Tell me about the architecture of your most challenging project.",
+        }
+    ]
+    created = client.post(
+        "/api/interviews",
+        json={"role": "Backend Developer", "difficulty": "intermediate", "mode": "coaching", "total_questions": 4},
+    )
+    assert created.status_code == 201
+    interview_id = created.json()["interview"]["id"]
+    proctor_res = client.post(
+        f"/api/interviews/{interview_id}/proctor",
+        json={
+            "events": [
+                {"turn_index": 0, "event_type": "fullscreen_exit", "severity": "high", "confidence": 1.0, "detail": "Exited fullscreen"},
+                {"turn_index": 0, "event_type": "screen_overlay", "severity": "high", "confidence": 1.0, "detail": "Picture-in-Picture attempt"},
+                {"turn_index": 0, "event_type": "no_face", "severity": "high", "confidence": 0.9, "detail": "Face removed from camera"},
+                {"turn_index": 0, "event_type": "look_away", "severity": "medium", "confidence": 0.9, "detail": "Looked left"},
+                {"turn_index": 0, "event_type": "look_away", "severity": "medium", "confidence": 0.9, "detail": "Looked right"},
+                {"turn_index": 0, "event_type": "tab_switch", "severity": "high", "confidence": 1.0, "detail": "Switched browser tab"},
+            ],
+            "snapshot": {
+                "frames_analyzed": 10,
+                "on_screen_frames": 4,
+                "look_away_events": 2,
+                "no_face_events": 1,
+                "tab_switches": 1,
+                "fullscreen_exits": 1,
+                "overlay_events": 1,
+                "strike_count": 6,
+                "caught_cheating": True,
+                "violation_reason": "Caught cheating: exceeded 5 proctoring warnings",
+            },
+        },
+    )
+    assert proctor_res.status_code == 200
+    assert proctor_res.json()["proctoring_summary"]["caught_cheating"] is True
+    blocked_turn = client.post(
+        f"/api/interviews/{interview_id}/turns",
+        json={"answer_transcript": "This turn should be rejected because session was paused.", "speech_metrics": sample_speech_metrics()},
+    )
+    assert blocked_turn.status_code == 403
+    comp_res = client.post(f"/api/interviews/{interview_id}/complete")
+    assert comp_res.status_code == 200
+    report = comp_res.json()["final_report"]
+    assert "FOCUS & ENVIRONMENT NOTICE" in report["executive_summary"]
+    assert "cheating" not in report["executive_summary"].lower()
+    assert "cheating" not in (report["integrity"]["termination_banner"] or "").lower()
+    assert report["integrity"]["caught_cheating"] is True
+    assert report["integrity"]["fullscreen_exits"] == 1
+    assert report["integrity"]["overlay_events"] == 1
+def test_t16_intrusion_snapshot_capture_stored_in_supabase_and_report_column(test_env):
+    client, store, fake_groq, _ = test_env
+    fake_groq.responses = [
+        {
+            "pillar": "resume",
+            "difficulty": "intermediate",
+            "focus_topic": "React State",
+            "question_text": "How do you structure client state vs server state in Next.js?",
+        },
+        {
+            "evaluation": {
+                "scores": {
+                    "technical_correctness": 7.5,
+                    "conceptual_understanding": 7.5,
+                    "clarity_of_explanation": 8.0,
+                    "completeness": 7.5,
+                    "smoothness_and_confidence": 8.0,
+                },
+                "strengths": ["Clear distinction"],
+                "areas_of_improvement": ["Mention cache invalidation"],
+                "delivery_feedback": "Clear explanation.",
+                "improved_sample_answer": "Keep server cache synced via tags or query keys.",
+            },
+            "next_question": None,
+        },
+        {
+            "executive_summary": "Solid explanation with one off-screen glance logged in review.",
+            "top_strengths": ["Practical state split"],
+            "priority_gaps": ["Deeper cache invalidation strategy"],
+            "communication_and_confidence_summary": "Steady tone.",
+            "ethical_readiness_summary": "No issues noted.",
+            "preparation_recommendations": ["Keep answers concise.", "Stay focused on screen."],
+        },
+    ]
+    created = client.post(
+        "/api/interviews",
+        json={"role": "Frontend Developer", "difficulty": "intermediate", "mode": "coaching", "total_questions": 3},
+    )
+    assert created.status_code == 201
+    interview_id = created.json()["interview"]["id"]
+    fake_jpg_b64 = base64.b64encode(b"\xff\xd8\xff\xe0MOCKJPEGDATA").decode("ascii")
+    data_url = f"data:image/jpeg;base64,{fake_jpg_b64}"
+    proctor_res = client.post(
+        f"/api/interviews/{interview_id}/proctor",
+        json={
+            "events": [
+                {
+                    "turn_index": 0,
+                    "event_type": "look_away",
+                    "severity": "medium",
+                    "confidence": 0.91,
+                    "detail": "Eyes looked right away from screen",
+                    "snapshot_data_url": data_url,
+                    "metrics": {"pose_Rx": 0.04, "pose_Ry": 0.22, "pose_Rz": 0.0, "gaze_angle_x": 0.28, "gaze_angle_y": 0.0, "confidence": 0.91, "face_count": 1},
+                }
+            ],
+            "snapshot": {
+                "frames_analyzed": 15,
+                "on_screen_frames": 12,
+                "look_away_events": 1,
+                "strike_count": 1,
+            },
+        },
+    )
+    assert proctor_res.status_code == 200
+    assert proctor_res.json()["captures_saved"] == 1
+    assert len(store.snapshot_uploads) == 1
+    assert store.snapshot_uploads[0]["content_type"] == "image/jpeg"
+    stored_interview = store.get_interview(interview_id)
+    assert stored_interview is not None
+    assert len(stored_interview["proctoring_captures"]) == 1
+    expected_url = stored_interview["proctoring_captures"][0]["image_url"]
+    assert expected_url.startswith("https://mock-supabase.local/")
+    client.post(
+        f"/api/interviews/{interview_id}/turns",
+        json={
+            "answer_transcript": "I separate async server cache using React Query from local UI toggle state in components.",
+            "speech_metrics": sample_speech_metrics(),
+            "proctoring_snapshot": {
+                "frames_analyzed": 25,
+                "on_screen_frames": 22,
+                "look_away_events": 1,
+                "strike_count": 1,
+            },
+        },
+    )
+    comp_res = client.post(f"/api/interviews/{interview_id}/complete")
+    assert comp_res.status_code == 200
+    integrity = comp_res.json()["final_report"]["integrity"]
+    assert len(integrity["captures"]) == 1
+    assert integrity["captures"][0]["image_url"] == expected_url
+    assert integrity["timeline_events"][0]["snapshot_url"] == expected_url
+    assert all("cheating" not in f.lower() for f in integrity["flagged_findings"])
+    code = comp_res.json()["verified_report"]["verification_code"]
+    pub_res = client.get(f"/api/reports/verify/{code}")
+    assert pub_res.status_code == 200
+    assert pub_res.json()["report"]["integrity"]["captures"][0]["image_url"] == expected_url
+def test_t17_webp_snapshot_budget_caps_at_12_and_evicts_low_priority_captures(test_env):
+    client, store, fake_groq, _ = test_env
+    fake_groq.responses = [
+        {
+            "pillar": "resume",
+            "difficulty": "intermediate",
+            "focus_topic": "APIs",
+            "question_text": "Tell me about an API bottleneck you solved.",
+        },
+        {
+            "evaluation": {
+                "scores": {
+                    "technical_correctness": 7.5,
+                    "conceptual_understanding": 7.5,
+                    "clarity_of_explanation": 8.0,
+                    "completeness": 7.5,
+                    "smoothness_and_confidence": 8.0,
+                },
+                "strengths": ["Concrete example"],
+                "areas_of_improvement": ["Share latency numbers"],
+                "delivery_feedback": "Good clarity.",
+                "improved_sample_answer": "Added Redis caching to cut p95 latency.",
+            },
+            "next_question": None,
+        },
+        {
+            "executive_summary": "Answered concisely.",
+            "top_strengths": ["Clear API explanation"],
+            "priority_gaps": ["More benchmarks"],
+            "communication_and_confidence_summary": "Steady pacing.",
+            "ethical_readiness_summary": "Solid.",
+            "preparation_recommendations": ["Cite p95 numbers.", "Keep eyes on screen."],
+        },
+    ]
+    created = client.post(
+        "/api/interviews",
+        json={"role": "Backend Developer", "difficulty": "intermediate", "mode": "coaching", "total_questions": 3},
+    )
+    interview_id = created.json()["interview"]["id"]
+    webp_b64 = base64.b64encode(b"RIFF\x18\x00\x00\x00WEBPVP8 ").decode("ascii")
+    webp_url = f"data:image/webp;base64,{webp_b64}"
+    batch_events = [
+        {
+            "turn_index": 0,
+            "event_type": "look_away",
+            "severity": "medium",
+            "confidence": 0.9,
+            "detail": f"Looked away #{i}",
+            "snapshot_data_url": webp_url,
+            "occurred_at": f"2026-11-29T10:00:{i:02d}Z",
+        }
+        for i in range(12)
+    ]
+    r1 = client.post(
+        f"/api/interviews/{interview_id}/proctor",
+        json={"events": batch_events, "snapshot": {"frames_analyzed": 50, "on_screen_frames": 30, "look_away_events": 12}},
+    )
+    assert r1.status_code == 200
+    assert r1.json()["captures_saved"] == 12
+    assert store.snapshot_uploads[0]["content_type"] == "image/webp"
+    r2 = client.post(
+        f"/api/interviews/{interview_id}/proctor",
+        json={
+            "events": [
+                {
+                    "turn_index": 0,
+                    "event_type": "look_away",
+                    "severity": "medium",
+                    "confidence": 0.9,
+                    "detail": "Extra low-priority glance after cap",
+                    "snapshot_data_url": webp_url,
+                    "occurred_at": "2026-11-29T10:01:00Z",
+                },
+                {
+                    "turn_index": 0,
+                    "event_type": "device_detected",
+                    "severity": "high",
+                    "confidence": 0.88,
+                    "detail": "External device visible: cell phone",
+                    "snapshot_data_url": webp_url,
+                    "occurred_at": "2026-11-29T10:01:05Z",
+                },
+            ],
+            "snapshot": {"frames_analyzed": 60, "on_screen_frames": 35, "look_away_events": 13, "device_detections": 1},
+        },
+    )
+    assert r2.status_code == 200
+    assert r2.json()["captures_saved"] == 1
+    assert len(store.deleted_snapshots) == 1
+    captures = store.get_interview(interview_id)["proctoring_captures"]
+    assert len(captures) == 12
+    assert any(c["event_type"] == "device_detected" for c in captures)
+    client.post(
+        f"/api/interviews/{interview_id}/turns",
+        json={"answer_transcript": "We added read-through Redis caching and indexed composite keys.", "speech_metrics": sample_speech_metrics()},
+    )
+    comp = client.post(f"/api/interviews/{interview_id}/complete")
+    assert comp.status_code == 200
+    report_captures = comp.json()["final_report"]["integrity"]["captures"]
+    assert len(report_captures) == 12
+    assert any(c["event_type"] == "device_detected" for c in report_captures)

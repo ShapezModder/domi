@@ -4,6 +4,18 @@ from pydantic import BaseModel, Field, field_validator
 DifficultyLevel = Literal["beginner", "intermediate", "advanced"]
 InterviewMode = Literal["coaching", "exam"]
 QuestionPillar = Literal["resume", "domain", "teamwork", "situational_ethics"]
+ProctorEventType = Literal[
+    "look_away",
+    "head_turn",
+    "device_detected",
+    "multiple_faces",
+    "no_face",
+    "tab_switch",
+    "clipboard_paste",
+    "fullscreen_exit",
+    "screen_overlay",
+]
+ProctorSeverity = Literal["low", "medium", "high"]
 ALLOWED_ROLES = [
     "Frontend Developer",
     "Backend Developer",
@@ -84,6 +96,90 @@ class SpeechMetrics(BaseModel):
     stutter_examples: list[str] = Field(default_factory=list, max_length=10)
     volume_stability_score: float = Field(default=0.8, ge=0.0, le=1.0)
     input_mode: Literal["voice", "text"] = "voice"
+class OpenFaceFrameMetrics(BaseModel):
+    pose_Rx: float = 0.0
+    pose_Ry: float = 0.0
+    pose_Rz: float = 0.0
+    gaze_angle_x: float = 0.0
+    gaze_angle_y: float = 0.0
+    confidence: float = Field(default=1.0, ge=0.0, le=1.0)
+    face_count: int = Field(default=1, ge=0, le=10)
+    detected_label: str = Field(default="", max_length=64)
+class ProctorEventItem(BaseModel):
+    turn_index: int = Field(default=0, ge=0, le=20)
+    event_type: ProctorEventType
+    severity: ProctorSeverity = "low"
+    confidence: float = Field(default=1.0, ge=0.0, le=1.0)
+    detail: str = Field(default="", max_length=240)
+    metrics: OpenFaceFrameMetrics = Field(default_factory=OpenFaceFrameMetrics)
+    snapshot_data_url: Optional[str] = Field(default=None, max_length=160000)
+    snapshot_url: Optional[str] = Field(default=None, max_length=1000)
+    occurred_at: Optional[str] = Field(default=None, max_length=64)
+class ProctorSnapshot(BaseModel):
+    frames_analyzed: int = Field(default=0, ge=0, le=100000)
+    on_screen_frames: int = Field(default=0, ge=0, le=100000)
+    look_away_events: int = Field(default=0, ge=0, le=10000)
+    head_turn_events: int = Field(default=0, ge=0, le=10000)
+    device_detections: int = Field(default=0, ge=0, le=1000)
+    multi_face_events: int = Field(default=0, ge=0, le=1000)
+    no_face_events: int = Field(default=0, ge=0, le=1000)
+    tab_switches: int = Field(default=0, ge=0, le=1000)
+    clipboard_pastes: int = Field(default=0, ge=0, le=1000)
+    fullscreen_exits: int = Field(default=0, ge=0, le=1000)
+    overlay_events: int = Field(default=0, ge=0, le=1000)
+    strike_count: int = Field(default=0, ge=0, le=1000)
+    caught_cheating: bool = False
+    violation_reason: str = Field(default="", max_length=300)
+    max_yaw_deg: float = Field(default=0.0, ge=0.0, le=180.0)
+    max_pitch_deg: float = Field(default=0.0, ge=0.0, le=180.0)
+    detected_devices: list[str] = Field(default_factory=list, max_length=12)
+class ProctorTelemetryRequest(BaseModel):
+    events: list[ProctorEventItem] = Field(default_factory=list, max_length=60)
+    snapshot: ProctorSnapshot = Field(default_factory=ProctorSnapshot)
+class ResponseAuthenticity(BaseModel):
+    human_likelihood: float = Field(ge=0.0, le=100.0)
+    ai_likelihood: float = Field(ge=0.0, le=100.0)
+    classification: Literal["human", "mixed", "likely_ai"] = "human"
+    plagiarism_score: float = Field(default=0.0, ge=0.0, le=100.0)
+    matched_source: Optional[str] = Field(default=None, max_length=160)
+    flagged_reasons: list[str] = Field(default_factory=list, max_length=8)
+class IntegrityTimelineEvent(BaseModel):
+    turn_index: int = 0
+    event_type: str
+    severity: str
+    detail: str
+    occurred_at: str
+    snapshot_url: Optional[str] = None
+class ProctorCaptureItem(BaseModel):
+    turn_index: int = 0
+    event_type: str = "look_away"
+    detail: str = ""
+    image_url: str = ""
+    occurred_at: str = ""
+class IntegrityReportSummary(BaseModel):
+    integrity_score: float = Field(default=100.0, ge=0.0, le=100.0)
+    status: Literal["clean", "attention_needed", "flagged"] = "clean"
+    tracking_engine: str = "OpenFace Schema + In-Browser Vision (Pose, Gaze & Object)"
+    eye_contact_percent: float = Field(default=100.0, ge=0.0, le=100.0)
+    look_away_count: int = 0
+    head_turn_count: int = 0
+    device_detections: int = 0
+    detected_devices: list[str] = Field(default_factory=list)
+    multiple_faces_count: int = 0
+    no_face_count: int = 0
+    tab_switches: int = 0
+    clipboard_pastes: int = 0
+    fullscreen_exits: int = 0
+    overlay_events: int = 0
+    strike_count: int = 0
+    caught_cheating: bool = False
+    termination_banner: Optional[str] = None
+    human_authenticity_percent: float = Field(default=100.0, ge=0.0, le=100.0)
+    ai_response_classification: Literal["human", "mixed", "likely_ai"] = "human"
+    plagiarism_score: float = Field(default=0.0, ge=0.0, le=100.0)
+    flagged_findings: list[str] = Field(default_factory=list)
+    timeline_events: list[IntegrityTimelineEvent] = Field(default_factory=list)
+    captures: list[ProctorCaptureItem] = Field(default_factory=list)
 class InterviewCreateRequest(BaseModel):
     role: str = Field(min_length=2, max_length=80)
     difficulty: DifficultyLevel = "intermediate"
@@ -101,6 +197,7 @@ class InterviewCreateRequest(BaseModel):
 class TurnSubmitRequest(BaseModel):
     answer_transcript: str = Field(min_length=10, max_length=8000)
     speech_metrics: SpeechMetrics
+    proctoring_snapshot: Optional[ProctorSnapshot] = None
     @field_validator("answer_transcript")
     @classmethod
     def clean_transcript(cls, value: str) -> str:
@@ -123,6 +220,7 @@ class EvaluationResult(BaseModel):
     delivery_feedback: str = Field(min_length=5, max_length=600)
     ethical_assessment: Optional[str] = Field(default=None, max_length=600)
     improved_sample_answer: str = Field(min_length=10, max_length=2500)
+    authenticity: Optional[ResponseAuthenticity] = None
 class GeneratedQuestion(BaseModel):
     pillar: QuestionPillar
     difficulty: DifficultyLevel
@@ -137,3 +235,4 @@ class FinalReport(BaseModel):
     communication_and_confidence_summary: str = Field(min_length=10, max_length=800)
     ethical_readiness_summary: str = Field(min_length=10, max_length=800)
     preparation_recommendations: list[str] = Field(min_length=2, max_length=6)
+    integrity: Optional[IntegrityReportSummary] = None

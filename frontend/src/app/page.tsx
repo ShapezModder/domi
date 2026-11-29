@@ -10,7 +10,7 @@ import { buildPageMetadata, SITE_URL } from "@/lib/seo";
 export const metadata: Metadata = buildPageMetadata({
   title: "Domi - Ai Interviews",
   description:
-    "Practice spoken technical interviews free with browser-local PDF resume OCR, or launch co-branded zero-login IST enterprise candidate screens with QR-verified dossiers.",
+    "Practice realistic 1-on-1 spoken AI interviews tailored to your resume, or launch zero-login enterprise candidate screening with verified readiness reports.",
   path: "/",
   keywords: [
     "AI interview assistant",
@@ -23,10 +23,10 @@ export const metadata: Metadata = buildPageMetadata({
   ],
 });
 const PLATFORM_PILLARS = [
-  { metric: "100% Local", label: "PDF OCR, mic STT & framing stay in-browser" },
+  { metric: "Resume-Aware", label: "Questions tailored to your real projects & role" },
   { metric: "6 Signals", label: "Technical depth, delivery & ethical judgment" },
   { metric: "Live Voice", label: "Hands-free 1-on-1 cross-questioning with Maya" },
-  { metric: "HMAC-SHA256", label: "Cryptographically signed QR readiness reports" },
+  { metric: "QR-Verified", label: "Tamper-evident readiness reports for recruiters" },
 ];
 const DEEP_DIVE_PAGES = [
   {
@@ -89,7 +89,7 @@ export default function HomePage() {
     operatingSystem: "Web",
     url: SITE_URL,
     description:
-      "AI-powered spoken technical interview preparation and enterprise hiring evaluation platform with local OCR, live speech scoring, and QR-verified reports.",
+      "AI-powered spoken technical interview preparation and enterprise hiring evaluation platform with resume-aware questioning, live speech scoring, and verified reports.",
     offers: {
       "@type": "Offer",
       price: "0",
@@ -133,7 +133,7 @@ export default function HomePage() {
                 Everything students and hiring teams need to evaluate readiness.
               </h2>
               <p className="mt-3 text-base leading-relaxed text-ink-secondary">
-                Uniting real-time spoken AI interviews with browser-local OCR, no-login enterprise screening, and cryptographically signed verification credentials.
+                Uniting real-time spoken AI interviews with resume-calibrated follow-ups, zero-login enterprise screening, and verifiable readiness credentials.
               </p>
             </div>
           </Reveal>
@@ -181,12 +181,12 @@ export default function HomePage() {
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="rounded-full bg-accent-tint px-3 py-1 font-mono text-xs font-semibold text-accent">
-                      02 · In-Browser OCR
+                      02 · Resume Tailoring
                     </span>
-                    <span className="font-mono text-xs text-ink-muted">Local parser</span>
+                    <span className="font-mono text-xs text-ink-muted">On-device privacy</span>
                   </div>
                   <h3 className="mt-4 text-2xl font-semibold tracking-tight text-ink-primary">
-                    Silent local resume parsing
+                    Instant context from your resume
                   </h3>
                   <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">
                     Upload your PDF once during onboarding. Client-side extraction parses projects, coursework, and technical stack right inside your browser tab—your raw PDF file never leaves your device.

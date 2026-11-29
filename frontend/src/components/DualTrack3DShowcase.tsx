@@ -7,10 +7,10 @@ import { IsometricCube3D, SpatialTiltFrame } from "./Spatial3DPrimitives";
 const STUDENT_STAGES = [
   {
     id: "ocr",
-    label: "01 · Local OCR",
+    label: "01 · Resume Scan",
     badge: "0 bytes uploaded",
-    title: "In-browser PDF resume scan",
-    metric: "100% Local WASM",
+    title: "Private in-browser resume read",
+    metric: "Private on-device",
     rows: [
       ["Extracted Stack", "Next.js · FastAPI · SQL"],
       ["Project Claim", "CampusRide Queue Engine"],
@@ -64,7 +64,7 @@ const ENTERPRISE_STAGES = [
     rows: [
       ["Invite Route", "/invite/domi-94a..."],
       ["Schedule Control", "Optional lock until IST time"],
-      ["Resume Check", "Mandatory client-side OCR"],
+      ["Resume Check", "Required before starting"],
     ],
   },
   {
@@ -148,7 +148,7 @@ export function DualTrack3DShowcase() {
                     ))}
                   </div>
                   <div className="shrink-0">
-                    <IsometricCube3D variant="emerald" faces={["OCR", "STT", "6X", "QR", "AI", "WPM"]} size={40} />
+                    <IsometricCube3D variant="emerald" faces={["CV", "VOICE", "6X", "QR", "AI", "WPM"]} size={40} />
                   </div>
                 </div>
                 <div style={{ transform: "translateZ(24px)", transformStyle: "preserve-3d" }}>
@@ -202,7 +202,7 @@ export function DualTrack3DShowcase() {
                   className="mt-3 flex flex-wrap items-center justify-between gap-2"
                 >
                   <span className="rounded-full border border-[#1d7347]/25 bg-white/95 px-3 py-1 font-mono text-[11px] font-semibold text-accent shadow-md">
-                    In-Browser STT &amp; OCR
+                    Resume-Calibrated &amp; Private
                   </span>
                   <span className="rounded-full border border-line bg-white/95 px-3 py-1 font-mono text-[11px] font-medium text-ink-secondary shadow-md">
                     Shareable /u/[username]

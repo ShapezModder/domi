@@ -705,7 +705,7 @@ export function DomiCrowdHero({ primaryHref = "/auth" }: { primaryHref?: string 
           </span>
         </h1>
         <p className="lead">
-          Practice spoken AI interviews free with local PDF OCR—or screen candidates at scale with co-branded IST links and QR-verified dossiers.
+          Practice real 1-on-1 spoken interviews tailored to your resume, or screen candidates effortlessly with verified hiring reports.
         </p>
         <div className="ctas">
           <PublicCtaLink

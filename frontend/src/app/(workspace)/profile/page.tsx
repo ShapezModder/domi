@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { useAuth } from "@/components/AuthProvider";
@@ -560,8 +561,14 @@ export default function ProfilePage() {
                   <span className="font-mono text-xs uppercase tracking-wider text-[#cdeedb]">
                     Member Card Preview
                   </span>
-                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-white/15 text-xs font-semibold text-white">
-                    d
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-white p-1 shadow-sm">
+                    <Image
+                      src="/domi-mark.png"
+                      alt="domi"
+                      width={24}
+                      height={24}
+                      className="h-5 w-5 object-contain select-none"
+                    />
                   </span>
                 </div>
                 <div className="mt-5 flex items-center gap-3.5">

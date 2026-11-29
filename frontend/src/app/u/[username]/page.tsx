@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { PublicProfile } from "@/lib/types";
@@ -75,8 +76,14 @@ export default async function PublicProfilePage({
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5 text-base font-semibold tracking-tight text-ink-primary">
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-xs font-semibold text-white">
-              d
+            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-white p-1 shadow-sm">
+              <Image
+                src="/domi-mark.png"
+                alt=""
+                width={24}
+                height={24}
+                className="h-5 w-5 object-contain select-none"
+              />
             </span>
             <span>domi</span>
           </Link>

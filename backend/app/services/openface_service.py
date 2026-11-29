@@ -347,7 +347,7 @@ def build_integrity_report_summary(
         f"{c.occurred_at}|{c.event_type}": c.image_url for c in captures_out if c.image_url
     }
     timeline: list[IntegrityTimelineEvent] = []
-    for e in events[:24]:
+    for e in events[-40:]:
         occ = str(e.get("occurred_at") or "")
         ev_type = str(e.get("event_type") or "event")
         raw_snap_url = (
@@ -366,11 +366,7 @@ def build_integrity_report_summary(
                 snapshot_url=snap_url or None,
             )
         )
-    engine_label = (
-        "OpenFace FeatureExtraction + Client Vision (Pose, Gaze & Object)"
-        if openface_binary_present
-        else "OpenFace Schema + Client Vision (Pose, Gaze & Object)"
-    )
+    engine_label = "Browser Vision & Gaze Alignment Analysis"
     return IntegrityReportSummary(
         integrity_score=integrity_score,
         status=status_label,

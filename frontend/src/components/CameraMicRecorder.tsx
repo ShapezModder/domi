@@ -13,6 +13,7 @@ interface CameraMicRecorderProps {
   proctorPaused?: boolean;
   initialStrikes?: number;
   interviewerSpeaking: boolean;
+  interviewerPhase?: "idle" | "preparing_voice" | "speaking";
   turnKey: string;
   turnIndex?: number;
   onProctorBatch?: (events: ProctorEventItem[], snapshot: ProctorSnapshot) => Promise<void> | void;
@@ -52,6 +53,7 @@ export function CameraMicRecorder({
   proctorPaused = false,
   initialStrikes = 0,
   interviewerSpeaking,
+  interviewerPhase = "idle",
   turnKey,
   turnIndex = 0,
   onProctorBatch,
@@ -604,13 +606,13 @@ export function CameraMicRecorder({
                 <span>
                   {proctorStatus.includes("error") || proctorStatus.includes("unavailable")
                     ? proctorStatus
-                    : "OpenFace Landmarks Active"}
+                    : "Focus Landmarks Active"}
                 </span>
               </div>
             </div>
           )}
           <div className="absolute bottom-3 left-3 flex items-center gap-2">
-            {isProcessing ? (
+            {isProcessing || interviewerPhase !== "idle" || interviewerSpeaking ? (
               <div
                 role="status"
                 aria-live="polite"
@@ -621,7 +623,17 @@ export function CameraMicRecorder({
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent [animation-delay:150ms]" />
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent [animation-delay:300ms]" />
                 </span>
-                <span>{submitting ? "Sending reply" : "Response recorded"}</span>
+                <span>
+                  {transcribing
+                    ? "Transcribing voice — please wait"
+                    : submitting
+                      ? "Sending to model — please wait"
+                      : interviewerPhase === "preparing_voice"
+                        ? "Preparing interviewer voice — please wait"
+                        : interviewerSpeaking
+                          ? "Interviewer speaking"
+                          : "Finalizing response"}
+                </span>
               </div>
             ) : recording ? (
               <div className="inline-flex items-center gap-2 rounded-full border border-line bg-surface/95 px-3 py-1.5 font-mono text-xs text-ink-primary">
@@ -631,6 +643,53 @@ export function CameraMicRecorder({
             ) : null}
           </div>
         </div>
+        {(transcribing ||
+          submitting ||
+          interviewerPhase !== "idle" ||
+          interviewerSpeaking ||
+          finishingSilence ||
+          recording ||
+          micPaused ||
+          (inputMode === "voice" && sttStatus === "loading")) && (
+          <div
+            role="status"
+            aria-live="polite"
+            className={`flex items-center gap-2.5 border-t border-line px-4 py-2.5 text-xs ${
+              transcribing || submitting || interviewerPhase === "preparing_voice"
+                ? "bg-accent-tint/60 text-accent font-medium"
+                : "bg-inset/50 text-ink-secondary"
+            }`}
+          >
+            <span
+              className={`h-2 w-2 shrink-0 rounded-full ${
+                transcribing || submitting || interviewerPhase === "preparing_voice"
+                  ? "animate-pulse bg-accent"
+                  : interviewerSpeaking
+                    ? "animate-pulse bg-status-pass"
+                    : recording
+                      ? "bg-status-pass"
+                      : "bg-ink-muted"
+              }`}
+            />
+            <span>
+              {transcribing
+                ? "Transcribing your voice response — please wait a moment..."
+                : submitting
+                  ? "Sending your response to the AI model & preparing the next question — please wait..."
+                  : interviewerPhase === "preparing_voice"
+                    ? "Generating interviewer voice — please wait a moment before speaking..."
+                    : interviewerSpeaking
+                      ? "Interviewer is asking the question — please listen, your mic opens automatically afterward."
+                      : finishingSilence
+                        ? "Pause detected — preparing to send your answer..."
+                        : recording
+                          ? "Listening to your answer — speak clearly, or click Send answer when finished."
+                          : micPaused
+                            ? "Microphone paused — click Resume mic when ready."
+                            : "Loading voice recognition — please wait a moment, or switch to Type instead."}
+            </span>
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
             {inputMode === "voice" && cameraReady && (
@@ -671,7 +730,7 @@ export function CameraMicRecorder({
             onClick={handleSendNow}
             className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {submitting ? "Sending..." : "Send answer"}
+            {transcribing ? "Transcribing..." : submitting ? "Sending to model..." : "Send answer"}
           </button>
         </div>
       </div>

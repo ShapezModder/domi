@@ -168,7 +168,7 @@ class ProctorCaptureItem(BaseModel):
 class IntegrityReportSummary(BaseModel):
     integrity_score: float = Field(default=100.0, ge=0.0, le=100.0)
     status: Literal["clean", "attention_needed", "flagged"] = "clean"
-    tracking_engine: str = "OpenFace Schema + In-Browser Vision (Pose, Gaze & Object)"
+    tracking_engine: str = "Browser Vision & Gaze Alignment Analysis"
     eye_contact_percent: float = Field(default=100.0, ge=0.0, le=100.0)
     look_away_count: int = 0
     head_turn_count: int = 0

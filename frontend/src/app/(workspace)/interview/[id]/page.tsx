@@ -26,6 +26,7 @@ export default function LiveInterviewPage() {
   const [lastEvaluation, setLastEvaluation] = useState<EvaluationResult | null>(null);
   const [showFeedback, setShowFeedback] = useState(false);
   const [interviewerSpeaking, setInterviewerSpeaking] = useState(false);
+  const [interviewerPhase, setInterviewerPhase] = useState<"idle" | "preparing_voice" | "speaking">("idle");
   const [voiceReadout, setVoiceReadout] = useState(true);
   const [busy, setBusy] = useState(true);
   const [finishing, setFinishing] = useState(false);
@@ -70,6 +71,7 @@ export default function LiveInterviewPage() {
     if (!gatePassed || !voiceReadout || !currentTurn) {
       stopMayaSpeaking();
       setInterviewerSpeaking(false);
+      setInterviewerPhase("idle");
       return;
     }
     let cancelled = false;
@@ -80,16 +82,29 @@ export default function LiveInterviewPage() {
         currentTurn.question_text,
         token,
         () => {
-          if (!cancelled) setInterviewerSpeaking(true);
+          if (!cancelled) {
+            setInterviewerPhase("speaking");
+            setInterviewerSpeaking(true);
+          }
         },
         () => {
-          if (!cancelled) setInterviewerSpeaking(false);
+          if (!cancelled) {
+            setInterviewerPhase("idle");
+            setInterviewerSpeaking(false);
+          }
+        },
+        () => {
+          if (!cancelled) {
+            setInterviewerPhase("preparing_voice");
+            setInterviewerSpeaking(true);
+          }
         }
       );
     })();
     return () => {
       cancelled = true;
       stopMayaSpeaking();
+      setInterviewerPhase("idle");
       setInterviewerSpeaking(false);
     };
   }, [gatePassed, currentTurn, voiceReadout, getIdToken]);
@@ -283,6 +298,7 @@ export default function LiveInterviewPage() {
                 proctorPaused={finishing}
                 initialStrikes={strikeCount}
                 interviewerSpeaking={interviewerSpeaking}
+                interviewerPhase={interviewerPhase}
                 turnKey={currentTurn.id}
                 turnIndex={currentTurn.turn_index}
                 onProctorBatch={handleProctorBatch}

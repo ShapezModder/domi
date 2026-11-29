@@ -31,7 +31,7 @@ export function PreInterviewGate({
   const [visionReady, setVisionReady] = useState(false);
   const [visionError, setVisionError] = useState("");
   const [faceOk, setFaceOk] = useState(false);
-  const [faceMessage, setFaceMessage] = useState("Loading OpenFace landmark & gaze model...");
+  const [faceMessage, setFaceMessage] = useState("Loading facial & gaze landmark model...");
   const [telemetry, setTelemetry] = useState<LiveProctorTelemetry | null>(null);
   const [envOk, setEnvOk] = useState(true);
   const [envMessage, setEnvMessage] = useState("Single display & clean viewport");
@@ -45,7 +45,7 @@ export function PreInterviewGate({
   }, []);
   const bootVision = useCallback(async () => {
     setVisionError("");
-    setFaceMessage("Loading OpenFace landmark & gaze model...");
+    setFaceMessage("Loading facial & gaze landmark model...");
     const tracker = trackerRef.current || new InterviewProctorTracker();
     trackerRef.current = tracker;
     const ready = await tracker.warmup();
@@ -178,7 +178,7 @@ export function PreInterviewGate({
                 }`}
               >
                 <span className={`h-1.5 w-1.5 rounded-full ${visionReady ? "bg-status-pass" : visionError ? "bg-status-fail" : "animate-pulse bg-status-warn"}`} />
-                {visionReady ? "OpenFace Landmarks ON" : visionError ? "Model Error" : "Loading Model..."}
+                {visionReady ? "Vision Landmarks ON" : visionError ? "Model Error" : "Loading Model..."}
               </span>
               {telemetry && visionReady && (
                 <span className="rounded-full border border-line bg-surface/90 px-2.5 py-1 font-mono text-[11px] text-ink-primary backdrop-blur-sm">
@@ -231,7 +231,7 @@ export function PreInterviewGate({
               <div>
                 <p className="font-semibold text-ink-primary">2. Microphone & Voice Engine</p>
                 <p className="mt-0.5 text-ink-secondary">
-                  {micOk ? "Audio stream active & Whisper STT warmed up" : "Waiting for microphone permission"}
+                  {micOk ? "Audio stream active & voice recognition ready" : "Waiting for microphone permission"}
                 </p>
               </div>
               <span className={`font-mono font-semibold ${micOk ? "text-status-pass" : "text-status-warn"}`}>

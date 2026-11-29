@@ -43,7 +43,6 @@ export function IntegrityAuditCard({ integrity }: { integrity?: IntegrityReportS
   if (!integrity) return null;
   const badge = STATUS_STYLES[integrity.status] || STATUS_STYLES.clean;
   const entries = buildObservationEntries(integrity);
-  const hasPhotos = entries.some((entry) => Boolean(entry.imageUrl));
   const cleanFindings = integrity.flagged_findings
     .map((item) => sanitizeAuditLine(item))
     .filter(Boolean);
@@ -142,18 +141,11 @@ export function IntegrityAuditCard({ integrity }: { integrity?: IntegrityReportS
             <p className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
               Captured Snapshots &amp; Unconfirmed Model Doubts
             </p>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {entries.length > 0 && (
-                <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-mono text-[10px] font-medium text-amber-900">
-                  Not Confirmed · Verify Photo
-                </span>
-              )}
-              {hasPhotos && (
-                <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 font-mono text-[10px] font-medium text-accent">
-                  Stored in Supabase
-                </span>
-              )}
-            </div>
+            {entries.length > 0 && (
+              <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-mono text-[10px] font-medium text-amber-900">
+                Not Confirmed · Verify Photo
+              </span>
+            )}
           </div>
           {entries.length === 0 ? (
             <p className="mt-3 text-xs leading-relaxed text-ink-secondary">

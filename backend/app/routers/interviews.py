@@ -281,6 +281,10 @@ async def record_proctor_telemetry(
     now_iso = datetime.now(timezone.utc).isoformat()
     prev_summary = interview.get("proctoring_summary") or {}
     existing_captures = list(interview.get("proctoring_captures") or prev_summary.get("captures") or [])
+    turn_capture_counts: dict[int, int] = {}
+    for cap in existing_captures:
+        tid = int(cap.get("turn_index") or 0)
+        turn_capture_counts[tid] = turn_capture_counts.get(tid, 0) + 1
     processed_events: list[dict[str, Any]] = []
     new_captures: list[dict[str, Any]] = []
     for ev in body.events:
@@ -288,8 +292,13 @@ async def record_proctor_telemetry(
         metrics_dict = dict(ev_dict.get("metrics") or {})
         ev_occurred_at = ev.occurred_at or now_iso
         ev_dict["occurred_at"] = ev_occurred_at
+        ev_turn = int(ev.turn_index)
         total_so_far = len(existing_captures) + len(new_captures)
-        can_upload_more = total_so_far < MAX_CAPTURES_PER_INTERVIEW or ev.event_type in HIGH_PRIORITY_CAPTURE_EVENTS
+        can_upload_more = (
+            total_so_far < MAX_CAPTURES_PER_INTERVIEW
+            or ev.event_type in HIGH_PRIORITY_CAPTURE_EVENTS
+            or turn_capture_counts.get(ev_turn, 0) < 2
+        )
         final_url = str(ev.snapshot_url or "")
         if not final_url and ev.snapshot_data_url and can_upload_more:
             decoded = decode_snapshot_data_url(ev.snapshot_data_url)
@@ -310,13 +319,14 @@ async def record_proctor_telemetry(
             metrics_dict["snapshot_url"] = final_url
             new_captures.append(
                 {
-                    "turn_index": int(ev.turn_index),
+                    "turn_index": ev_turn,
                     "event_type": ev.event_type,
                     "detail": ev.detail,
                     "image_url": final_url,
                     "occurred_at": ev_occurred_at,
                 }
             )
+            turn_capture_counts[ev_turn] = turn_capture_counts.get(ev_turn, 0) + 1
         ev_dict["metrics"] = metrics_dict
         processed_events.append(ev_dict)
     saved_events = store.add_proctoring_events(
@@ -330,7 +340,26 @@ async def record_proctor_telemetry(
         other_caps = [c for c in combined_captures if c.get("event_type") not in HIGH_PRIORITY_CAPTURE_EVENTS]
         kept_high = high_caps[-MAX_CAPTURES_PER_INTERVIEW:]
         slots_left = max(0, MAX_CAPTURES_PER_INTERVIEW - len(kept_high))
-        kept_other = other_caps[-slots_left:] if slots_left > 0 else []
+        kept_other: list[dict[str, Any]] = []
+        if slots_left > 0 and other_caps:
+            selected_ids: set[int] = set()
+            latest_by_turn: dict[int, tuple[int, dict[str, Any]]] = {}
+            for idx, cap in enumerate(other_caps):
+                latest_by_turn[int(cap.get("turn_index") or 0)] = (idx, cap)
+            for turn_key in sorted(latest_by_turn.keys(), reverse=True):
+                if len(kept_other) >= slots_left:
+                    break
+                idx, cap = latest_by_turn[turn_key]
+                selected_ids.add(idx)
+                kept_other.append(cap)
+            if len(kept_other) < slots_left:
+                for idx in range(len(other_caps) - 1, -1, -1):
+                    if idx in selected_ids:
+                        continue
+                    kept_other.append(other_caps[idx])
+                    selected_ids.add(idx)
+                    if len(kept_other) >= slots_left:
+                        break
         kept_urls = {c.get("image_url") for c in [*kept_high, *kept_other] if c.get("image_url")}
         evicted_urls = [c.get("image_url") for c in combined_captures if c.get("image_url") and c.get("image_url") not in kept_urls]
         if evicted_urls:

@@ -1095,6 +1095,27 @@ def test_t17_webp_snapshot_budget_caps_at_12_and_evicts_low_priority_captures(te
     report_captures = comp.json()["final_report"]["integrity"]["captures"]
     assert len(report_captures) == 12
     assert any(c["event_type"] == "device_detected" for c in report_captures)
+    r3 = client.post(
+        f"/api/interviews/{interview_id}/proctor",
+        json={
+            "events": [
+                {
+                    "turn_index": 5,
+                    "event_type": "look_away",
+                    "severity": "medium",
+                    "confidence": 0.9,
+                    "detail": "Last question gaze shift",
+                    "snapshot_data_url": webp_url,
+                    "occurred_at": "2026-11-29T10:05:10Z",
+                }
+            ],
+            "snapshot": {"frames_analyzed": 80, "on_screen_frames": 50, "look_away_events": 14},
+        },
+    )
+    assert r3.status_code == 200
+    assert r3.json()["captures_saved"] == 1
+    assert any(c["turn_index"] == 5 for c in r3.json()["proctoring_summary"]["captures"])
+    assert len(r3.json()["proctoring_summary"]["captures"]) == 12
 def test_t18_first_free_interview_gate_then_user_groq_key_and_quota(test_env):
     client, _, fake_groq, _ = test_env
     fake_groq.responses = [

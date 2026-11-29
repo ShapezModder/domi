@@ -89,7 +89,7 @@ const GUIDE_STEPS: GuideStep[] = [
     step: 8,
     title: "Paste your copied Groq key",
     description:
-      "Paste your copied gsk_... key on the right. We verify it live with Groq, store it encrypted under your account in Supabase, and unlock unlimited interviews.",
+      "Paste your copied gsk_... key on the right. We verify it live with Groq, store it encrypted under your account, and unlock unlimited interviews.",
     hint: "Your personal key runs all interviews, live voice, and reports directly.",
   },
 ];
@@ -415,7 +415,7 @@ export function GroqKeyModal({
                     </button>
                   ) : (
                     <span className="font-mono text-[11px] font-medium text-ink-muted">
-                      Encrypted in Supabase
+                      Encrypted Under Account
                     </span>
                   )}
                 </div>

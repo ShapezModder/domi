@@ -6,7 +6,8 @@ const FACE_MODEL_URL =
 const OBJECT_MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite";
 const SUSPICIOUS_DEVICE_LABELS = new Set(["cell phone", "laptop", "tablet", "tv", "book", "remote"]);
-const MAX_CAPTURES_PER_SESSION = 12;
+const MAX_CAPTURES_PER_SESSION = 36;
+const MAX_CAPTURES_PER_TURN = 3;
 const MIN_CAPTURE_GAP_MS = 2500;
 const TARGET_SNAPSHOT_BYTES = 22000;
 const HARD_MAX_SNAPSHOT_BYTES = 32000;
@@ -384,6 +385,7 @@ export class InterviewProctorTracker {
   private attachedVideo: HTMLVideoElement | null = null;
   private captureCanvas: HTMLCanvasElement | null = null;
   private photoCaptureCount = 0;
+  private capturesByTurn: Record<number, number> = {};
   private lastPhotoCaptureAt = 0;
   attachVideo(video: HTMLVideoElement | null): void {
     this.attachedVideo = video;
@@ -391,7 +393,7 @@ export class InterviewProctorTracker {
   async warmup(): Promise<boolean> {
     this.engine = await initProctoringVision();
     this.statusText = this.engine
-      ? "OpenFace Landmarks Active"
+      ? "Focus Landmarks Active"
       : lastEngineError
         ? `Vision error: ${lastEngineError}`
         : "Vision unavailable";
@@ -486,18 +488,19 @@ export class InterviewProctorTracker {
     return { dataUrl: bestDataUrl, bytes: bestBytes };
   }
   private captureIntrusionPhoto(
+    turnIndex: number,
     eventType: ProctorEventItem["event_type"],
     videoOverride?: HTMLVideoElement | null
   ): string | undefined {
     if (typeof document === "undefined" || this.photoCaptureCount >= MAX_CAPTURES_PER_SESSION) {
       return undefined;
     }
+    const isHighPriority = eventType === "device_detected" || eventType === "multiple_faces";
+    if (!isHighPriority && (this.capturesByTurn[turnIndex] || 0) >= MAX_CAPTURES_PER_TURN) {
+      return undefined;
+    }
     const now = Date.now();
-    if (
-      now - this.lastPhotoCaptureAt < MIN_CAPTURE_GAP_MS &&
-      eventType !== "device_detected" &&
-      eventType !== "multiple_faces"
-    ) {
+    if (now - this.lastPhotoCaptureAt < MIN_CAPTURE_GAP_MS && !isHighPriority) {
       return undefined;
     }
     const video = videoOverride || this.attachedVideo;
@@ -514,6 +517,7 @@ export class InterviewProctorTracker {
         }
       }
       this.photoCaptureCount += 1;
+      this.capturesByTurn[turnIndex] = (this.capturesByTurn[turnIndex] || 0) + 1;
       this.lastPhotoCaptureAt = now;
       return best.dataUrl;
     } catch {
@@ -531,7 +535,7 @@ export class InterviewProctorTracker {
   ): void {
     this.snapshot.strike_count += 1;
     this.lastEventType = eventType;
-    const snapshotDataUrl = this.captureIntrusionPhoto(eventType, videoOverride);
+    const snapshotDataUrl = this.captureIntrusionPhoto(turnIndex, eventType, videoOverride);
     this.pendingEvents.push({
       turn_index: turnIndex,
       event_type: eventType,
@@ -773,7 +777,7 @@ export class InterviewProctorTracker {
             face_count: 0,
           }, video);
         }
-        this.statusText = "OpenFace Landmarks Active";
+        this.statusText = "Focus Landmarks Active";
       } else {
         this.noFaceStreak = 0;
         if (faceCount > 1 && this.canEmit("multiple_faces", 4500, wallNow)) {
@@ -876,7 +880,7 @@ export class InterviewProctorTracker {
           } else {
             this.snapshot.on_screen_frames += 1;
           }
-          this.statusText = "OpenFace Landmarks Active";
+          this.statusText = "Focus Landmarks Active";
         } else {
           this.eyesClosedSince = null;
           if (headOff || gazeOff) {
@@ -912,7 +916,7 @@ export class InterviewProctorTracker {
             this.offAxisStreak = 0;
             this.snapshot.on_screen_frames += 1;
           }
-          this.statusText = "OpenFace Landmarks Active";
+          this.statusText = "Focus Landmarks Active";
         }
       }
       if (this.engine.objectDetector && this.tickCount % 4 === 0) {

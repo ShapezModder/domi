@@ -62,7 +62,12 @@ export function stopMayaSpeaking(): void {
     window.speechSynthesis.cancel();
   }
 }
-function playAudioBlob(blob: Blob, requestId: number, onEnd: () => void): Promise<void> {
+function playAudioBlob(
+  blob: Blob,
+  requestId: number,
+  onStart: () => void,
+  onEnd: () => void
+): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     if (requestId !== activeRequestId) {
       resolve();
@@ -90,26 +95,34 @@ function playAudioBlob(blob: Blob, requestId: number, onEnd: () => void): Promis
       cleanup();
       reject(new Error("Audio playback error"));
     };
-    audio.play().catch((err) => {
-      cleanup();
-      reject(err instanceof Error ? err : new Error("Audio autoplay blocked"));
-    });
+    audio
+      .play()
+      .then(() => {
+        if (requestId === activeRequestId) {
+          onStart();
+        }
+      })
+      .catch((err) => {
+        cleanup();
+        reject(err instanceof Error ? err : new Error("Audio autoplay blocked"));
+      });
   });
 }
 export async function speakMayaTurn(
   text: string,
   token: string | null,
   onStart: () => void,
-  onEnd: () => void
+  onEnd: () => void,
+  onPreparing?: () => void
 ): Promise<void> {
   stopMayaSpeaking();
   const requestId = activeRequestId;
-  onStart();
+  onPreparing?.();
   try {
     if (token) {
       const orpheusBlob = await synthesizeSpeech(token, text);
       if (requestId !== activeRequestId) return;
-      await playAudioBlob(orpheusBlob, requestId, onEnd);
+      await playAudioBlob(orpheusBlob, requestId, onStart, onEnd);
       return;
     }
   } catch {
@@ -117,7 +130,7 @@ export async function speakMayaTurn(
   try {
     const kokoroBlob = await synthesizeWithKokoro(text);
     if (requestId !== activeRequestId) return;
-    await playAudioBlob(kokoroBlob, requestId, onEnd);
+    await playAudioBlob(kokoroBlob, requestId, onStart, onEnd);
     return;
   } catch {
   }
@@ -125,12 +138,16 @@ export async function speakMayaTurn(
   if (typeof window !== "undefined" && "speechSynthesis" in window) {
     const utterance = new SpeechSynthesisUtterance(stripVoiceTags(text));
     utterance.rate = 0.92;
+    utterance.onstart = () => {
+      if (requestId === activeRequestId) onStart();
+    };
     utterance.onend = () => {
       if (requestId === activeRequestId) onEnd();
     };
     utterance.onerror = () => {
       if (requestId === activeRequestId) onEnd();
     };
+    onStart();
     window.speechSynthesis.speak(utterance);
   } else {
     onEnd();

@@ -11,7 +11,14 @@ from app.schemas.models import (
 )
 InterviewStage = str
 def has_substantial_resume(resume: ResumeJSON) -> bool:
-    return bool(resume.skills or resume.projects or resume.experience or resume.interests_and_hobbies)
+    return bool(
+        resume.skills
+        or resume.projects
+        or resume.experience
+        or resume.interests_and_hobbies
+        or len((resume.summary or "").strip()) >= 20
+        or len((resume.education or "").strip()) >= 10
+    )
 def plan_interview_stages(total_questions: int, resume: ResumeJSON) -> list[tuple[InterviewStage, QuestionPillar]]:
     has_projects = bool(resume.projects)
     full_flow: list[tuple[InterviewStage, QuestionPillar]] = [

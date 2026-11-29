@@ -3,6 +3,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 DifficultyLevel = Literal["beginner", "intermediate", "advanced"]
 InterviewMode = Literal["coaching", "exam"]
+AccountType = Literal["candidate", "enterprise"]
 QuestionPillar = Literal["resume", "domain", "teamwork", "situational_ethics"]
 ProctorEventType = Literal[
     "look_away",
@@ -74,6 +75,37 @@ class GroqKeyUpdateRequest(BaseModel):
         if not cleaned.startswith("gsk_"):
             raise ValueError("Groq API key must start with gsk_")
         return cleaned
+class AccountTypeUpdateRequest(BaseModel):
+    account_type: AccountType
+class EnterpriseProfileUpdateRequest(BaseModel):
+    full_name: str = Field(default="", max_length=120)
+    phone: str = Field(default="", max_length=32)
+    company_name: str = Field(min_length=2, max_length=140)
+    company_logo_url: str = Field(default="", max_length=200000)
+    company_website: str = Field(default="", max_length=240)
+    company_industry: str = Field(default="", max_length=120)
+    company_size: str = Field(default="", max_length=60)
+    company_description: str = Field(default="", max_length=600)
+    enterprise_onboarding_completed: Optional[bool] = None
+    @field_validator("full_name", "phone", "company_name", "company_website", "company_industry", "company_size", "company_description")
+    @classmethod
+    def strip_enterprise_text(cls, value: str) -> str:
+        return value.strip()
+class EnterpriseInviteCreateRequest(BaseModel):
+    candidate_name: str = Field(min_length=2, max_length=120)
+    candidate_email: str = Field(default="", max_length=160)
+    role: str = Field(min_length=2, max_length=80)
+    difficulty: DifficultyLevel = "intermediate"
+    interests: list[str] = Field(default_factory=list, max_length=8)
+    total_questions: int = Field(default=6, ge=3, le=12)
+    scheduled_at_ist: str = Field(min_length=10, max_length=64)
+    enforce_schedule: bool = False
+    max_attempts: int = Field(default=1, ge=1, le=2)
+    notes: str = Field(default="", max_length=600)
+    @field_validator("candidate_name", "candidate_email", "role", "scheduled_at_ist", "notes")
+    @classmethod
+    def strip_invite_text(cls, value: str) -> str:
+        return value.strip()
 class ResumeProject(BaseModel):
     name: str = Field(default="", max_length=120)
     tech: list[str] = Field(default_factory=list, max_length=12)
@@ -89,6 +121,8 @@ class ResumeJSON(BaseModel):
     experience: list[ResumeExperience] = Field(default_factory=list, max_length=6)
     interests_and_hobbies: list[str] = Field(default_factory=list, max_length=15)
     education: str = Field(default="", max_length=200)
+class PublicInviteStartRequest(BaseModel):
+    resume_json: ResumeJSON = Field(default_factory=ResumeJSON)
 class ResumeNormalizeRequest(BaseModel):
     raw_text: str = Field(min_length=30, max_length=12000)
     ocr_engine: str = Field(default="ocria-nano-1", max_length=64)

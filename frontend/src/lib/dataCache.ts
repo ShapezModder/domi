@@ -22,6 +22,9 @@ export function setCachedProfile(uid: string, user: UserProfile, latestResume: R
     memoryCache.profile = user;
     memoryCache.latestResume = latestResume;
   }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("domi:profile-updated"));
+  }
 }
 export function updateCachedResume(uid: string, latestResume: ResumeJSON): void {
   if (memoryCache.uid === uid) {

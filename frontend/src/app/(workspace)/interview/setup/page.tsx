@@ -153,6 +153,10 @@ export default function InterviewSetupPage() {
   };
   const handleStart = async (e: FormEvent) => {
     e.preventDefault();
+    if (!hasSavedResume) {
+      setError("Please upload your resume before starting the interview.");
+      return;
+    }
     setError("");
     setStarting(true);
     try {
@@ -473,10 +477,14 @@ export default function InterviewSetupPage() {
                   ) : (
                     <button
                       type="submit"
-                      disabled={starting || ocrStatus === "running"}
+                      disabled={starting || ocrStatus === "running" || !hasSavedResume}
                       className="mt-6 inline-flex h-11 w-full items-center justify-center rounded-full bg-[#f1f8f3] px-5 text-sm font-semibold text-[#131a15] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      {starting ? "Preparing interview..." : "Enter Interview Room"}
+                      {!hasSavedResume
+                        ? "Upload Resume First"
+                        : starting
+                          ? "Preparing interview..."
+                          : "Enter Interview Room"}
                     </button>
                   )}
                 </section>

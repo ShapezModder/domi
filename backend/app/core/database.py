@@ -23,6 +23,24 @@ class BaseStore(ABC):
     def get_user_by_username(self, username: str) -> Optional[dict[str, Any]]:
         pass
     @abstractmethod
+    def get_user_by_id(self, user_id: str) -> Optional[dict[str, Any]]:
+        pass
+    @abstractmethod
+    def create_enterprise_invite(self, record: dict[str, Any]) -> dict[str, Any]:
+        pass
+    @abstractmethod
+    def list_enterprise_invites(self, enterprise_user_id: str, limit: int = 60) -> list[dict[str, Any]]:
+        pass
+    @abstractmethod
+    def get_enterprise_invite_by_id(self, invite_id: str) -> Optional[dict[str, Any]]:
+        pass
+    @abstractmethod
+    def get_enterprise_invite_by_token(self, invite_token: str) -> Optional[dict[str, Any]]:
+        pass
+    @abstractmethod
+    def list_interviews_by_invite(self, invite_id: str) -> list[dict[str, Any]]:
+        pass
+    @abstractmethod
     def save_resume_profile(self, user_id: str, parsed_json: dict[str, Any], ocr_engine: str) -> dict[str, Any]:
         pass
     @abstractmethod
@@ -123,6 +141,55 @@ class SupabaseStore(BaseStore):
             .execute()
         )
         return res.data[0] if res.data else None
+    def get_user_by_id(self, user_id: str) -> Optional[dict[str, Any]]:
+        res = (
+            self.client.table("users")
+            .select("*")
+            .eq("id", user_id)
+            .limit(1)
+            .execute()
+        )
+        return res.data[0] if res.data else None
+    def create_enterprise_invite(self, record: dict[str, Any]) -> dict[str, Any]:
+        res = self.client.table("enterprise_invites").insert(record).execute()
+        return res.data[0]
+    def list_enterprise_invites(self, enterprise_user_id: str, limit: int = 60) -> list[dict[str, Any]]:
+        res = (
+            self.client.table("enterprise_invites")
+            .select("*")
+            .eq("enterprise_user_id", enterprise_user_id)
+            .order("created_at", desc=True)
+            .limit(limit)
+            .execute()
+        )
+        return res.data or []
+    def get_enterprise_invite_by_id(self, invite_id: str) -> Optional[dict[str, Any]]:
+        res = (
+            self.client.table("enterprise_invites")
+            .select("*")
+            .eq("id", invite_id)
+            .limit(1)
+            .execute()
+        )
+        return res.data[0] if res.data else None
+    def get_enterprise_invite_by_token(self, invite_token: str) -> Optional[dict[str, Any]]:
+        res = (
+            self.client.table("enterprise_invites")
+            .select("*")
+            .eq("invite_token", invite_token)
+            .limit(1)
+            .execute()
+        )
+        return res.data[0] if res.data else None
+    def list_interviews_by_invite(self, invite_id: str) -> list[dict[str, Any]]:
+        res = (
+            self.client.table("interviews")
+            .select("*")
+            .eq("invite_id", invite_id)
+            .order("started_at", desc=False)
+            .execute()
+        )
+        return res.data or []
     def update_user_profile(self, user_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         payload["updated_at"] = datetime.now(timezone.utc).isoformat()
         updated = (
@@ -179,15 +246,26 @@ class SupabaseStore(BaseStore):
         created = self.client.table("interviews").insert(record).execute()
         return created.data[0]
     def list_interviews(self, user_id: str, limit: int = 20) -> list[dict[str, Any]]:
-        res = (
-            self.client.table("interviews")
-            .select("id, role, difficulty, mode, total_questions, status, overall_score, started_at, completed_at")
-            .eq("user_id", user_id)
-            .order("started_at", desc=True)
-            .limit(limit)
-            .execute()
-        )
-        return res.data or []
+        try:
+            res = (
+                self.client.table("interviews")
+                .select("id, role, difficulty, mode, total_questions, status, overall_score, started_at, completed_at, invite_id")
+                .eq("user_id", user_id)
+                .order("started_at", desc=True)
+                .limit(limit)
+                .execute()
+            )
+            return [row for row in (res.data or []) if not row.get("invite_id")]
+        except Exception:
+            res = (
+                self.client.table("interviews")
+                .select("id, role, difficulty, mode, total_questions, status, overall_score, started_at, completed_at")
+                .eq("user_id", user_id)
+                .order("started_at", desc=True)
+                .limit(limit)
+                .execute()
+            )
+            return res.data or []
     def get_interview(self, interview_id: str) -> Optional[dict[str, Any]]:
         res = (
             self.client.table("interviews")

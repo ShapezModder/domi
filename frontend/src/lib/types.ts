@@ -1,5 +1,6 @@
 export type DifficultyLevel = "beginner" | "intermediate" | "advanced";
 export type InterviewMode = "coaching" | "exam";
+export type AccountType = "candidate" | "enterprise";
 export type QuestionPillar = "resume" | "domain" | "teamwork" | "situational_ethics";
 export const ROLES = [
   "Frontend Developer",
@@ -64,6 +65,14 @@ export interface UserProfile {
   groq_quota?: GroqQuotaInfo;
   completed_interviews_count?: number;
   free_interview_used?: boolean;
+  account_type?: AccountType;
+  company_name?: string;
+  company_logo_url?: string;
+  company_website?: string;
+  company_industry?: string;
+  company_size?: string;
+  company_description?: string;
+  enterprise_onboarding_completed?: boolean;
 }
 export interface PublicProfile {
   username: string;
@@ -300,4 +309,84 @@ export interface InterviewDetailResponse {
   current_turn: InterviewTurn | null;
   turns: InterviewTurn[];
   verified_report?: VerifiedReportMeta | null;
+}
+export interface EnterpriseCompanyInfo {
+  company_name: string;
+  company_logo_url: string;
+  company_industry: string;
+  company_website: string;
+}
+export interface EnterpriseAttemptDetail {
+  attempt_number: number;
+  interview_id: string;
+  status?: "in_progress" | "completed" | "abandoned";
+  started_at: string;
+  started_at_ist: string;
+  completed_at: string | null;
+  completed_at_ist: string;
+  overall_score: number | null;
+  questions_answered: number;
+  final_report: FinalReport | null;
+  verified_report: VerifiedReportMeta | null;
+  captures?: ProctorCaptureItem[];
+  turns: InterviewTurn[];
+}
+export interface EnterpriseInviteSummary {
+  id: string;
+  invite_token: string;
+  candidate_name: string;
+  candidate_email: string;
+  role: string;
+  difficulty: DifficultyLevel;
+  interests: string[];
+  total_questions: number;
+  scheduled_at: string;
+  scheduled_at_ist_label: string;
+  enforce_schedule: boolean;
+  max_attempts: number;
+  attempts_used: number;
+  attempts_remaining: number;
+  has_in_progress: boolean;
+  latest_score: number | null;
+  latest_started_at: string | null;
+  latest_completed_at: string | null;
+  latest_started_at_ist: string;
+  latest_completed_at_ist: string;
+  captures_count: number;
+  notes: string;
+  created_at: string;
+  attempts?: EnterpriseAttemptDetail[];
+}
+export interface EnterpriseInviteDetailResponse {
+  invite: EnterpriseInviteSummary;
+  company: EnterpriseCompanyInfo;
+}
+export interface PublicInviteResponse {
+  company: EnterpriseCompanyInfo;
+  invite: {
+    id: string;
+    invite_token: string;
+    candidate_name: string;
+    candidate_email: string;
+    role: string;
+    difficulty: DifficultyLevel;
+    interests: string[];
+    total_questions: number;
+    scheduled_at: string;
+    scheduled_at_ist_label: string;
+    enforce_schedule: boolean;
+    max_attempts: number;
+    notes: string;
+  };
+  attempts_used: number;
+  attempts_remaining: number;
+  org_ready: boolean;
+  schedule_locked: boolean;
+  can_attempt: boolean;
+  in_progress_attempt: {
+    interview: InterviewSession;
+    current_turn: InterviewTurn | null;
+    turns: InterviewTurn[];
+  } | null;
+  completed_attempts: EnterpriseAttemptDetail[];
 }

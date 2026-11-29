@@ -1,5 +1,8 @@
 import type {
+  AccountType,
   DifficultyLevel,
+  EnterpriseInviteDetailResponse,
+  EnterpriseInviteSummary,
   EvaluationResult,
   FinalReport,
   GroqQuotaInfo,
@@ -9,6 +12,7 @@ import type {
   InterviewTurn,
   ProctorEventItem,
   ProctorSnapshot,
+  PublicInviteResponse,
   PublicProfile,
   PublicVerifiedReportResponse,
   ResumeJSON,
@@ -229,6 +233,155 @@ export async function synthesizeSpeech(token: string, text: string): Promise<Blo
     },
     body: JSON.stringify({ text }),
   });
+  if (!response.ok) {
+    throw new ApiError(`TTS failed (${response.status})`, response.status);
+  }
+  return response.blob();
+}
+export async function setAccountType(
+  token: string,
+  accountType: AccountType
+): Promise<{ user: UserProfile }> {
+  return requestJson("/api/profile/account-type", token, {
+    method: "PUT",
+    body: JSON.stringify({ account_type: accountType }),
+  });
+}
+export async function updateEnterpriseProfile(
+  token: string,
+  payload: {
+    full_name?: string;
+    phone?: string;
+    company_name: string;
+    company_logo_url: string;
+    company_website: string;
+    company_industry: string;
+    company_size: string;
+    company_description: string;
+    enterprise_onboarding_completed?: boolean;
+  }
+): Promise<{ user: UserProfile }> {
+  return requestJson("/api/enterprise/profile", token, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+export async function listEnterpriseInvites(
+  token: string
+): Promise<{ invites: EnterpriseInviteSummary[] }> {
+  return requestJson("/api/enterprise/invites", token, { method: "GET" });
+}
+export async function createEnterpriseInvite(
+  token: string,
+  payload: {
+    candidate_name: string;
+    candidate_email: string;
+    role: string;
+    difficulty: DifficultyLevel;
+    interests: string[];
+    total_questions: number;
+    scheduled_at_ist: string;
+    enforce_schedule: boolean;
+    max_attempts: number;
+    notes: string;
+  }
+): Promise<{ invite: EnterpriseInviteSummary }> {
+  return requestJson("/api/enterprise/invites", token, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+export async function getEnterpriseInviteDetail(
+  token: string,
+  inviteId: string
+): Promise<EnterpriseInviteDetailResponse> {
+  return requestJson(`/api/enterprise/invites/${encodeURIComponent(inviteId)}`, token, {
+    method: "GET",
+  });
+}
+export async function fetchPublicInvite(inviteToken: string): Promise<PublicInviteResponse> {
+  return requestJson(`/api/public/invites/${encodeURIComponent(inviteToken)}`, null, {
+    method: "GET",
+  });
+}
+export async function startPublicInviteAttempt(
+  inviteToken: string,
+  resumeJson?: ResumeJSON
+): Promise<InterviewDetailResponse> {
+  return requestJson(`/api/public/invites/${encodeURIComponent(inviteToken)}/start`, null, {
+    method: "POST",
+    body: JSON.stringify({ resume_json: resumeJson || {} }),
+  });
+}
+export async function submitPublicInviteTurn(
+  inviteToken: string,
+  interviewId: string,
+  payload: {
+    answer_transcript: string;
+    speech_metrics: SpeechMetrics;
+    proctoring_snapshot?: ProctorSnapshot;
+  }
+): Promise<{
+  completed: boolean;
+  evaluated_turn: InterviewTurn;
+  evaluation: EvaluationResult;
+  current_turn: InterviewTurn | null;
+  turns: InterviewTurn[];
+}> {
+  return requestJson(
+    `/api/public/invites/${encodeURIComponent(inviteToken)}/attempts/${encodeURIComponent(interviewId)}/turns`,
+    null,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+export async function sendPublicInviteProctor(
+  inviteToken: string,
+  interviewId: string,
+  payload: {
+    events: ProctorEventItem[];
+    snapshot: ProctorSnapshot;
+  }
+): Promise<{ saved_events: number; proctoring_summary: ProctorSnapshot }> {
+  return requestJson(
+    `/api/public/invites/${encodeURIComponent(inviteToken)}/attempts/${encodeURIComponent(interviewId)}/proctor`,
+    null,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+export async function completePublicInviteAttempt(
+  inviteToken: string,
+  interviewId: string
+): Promise<{
+  interview: InterviewSession;
+  final_report: FinalReport;
+  verified_report?: VerifiedReportMeta | null;
+  turns: InterviewTurn[];
+}> {
+  return requestJson(
+    `/api/public/invites/${encodeURIComponent(inviteToken)}/attempts/${encodeURIComponent(interviewId)}/complete`,
+    null,
+    {
+      method: "POST",
+    }
+  );
+}
+export async function synthesizePublicInviteSpeech(inviteToken: string, text: string): Promise<Blob> {
+  const response = await fetch(
+    `${API_BASE}/api/public/invites/${encodeURIComponent(inviteToken)}/tts`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ text }),
+    }
+  );
   if (!response.ok) {
     throw new ApiError(`TTS failed (${response.status})`, response.status);
   }

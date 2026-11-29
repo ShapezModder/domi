@@ -6,10 +6,24 @@ from app.core.config import Settings, get_settings
 from app.core.database import BaseStore, get_store
 from app.core.key_vault import decrypt_api_key, encrypt_api_key, mask_api_key
 from app.core.security import AuthenticatedUser, get_current_user
-from app.schemas.models import GroqKeyUpdateRequest, ProfileUpdateRequest
+from app.schemas.models import AccountTypeUpdateRequest, GroqKeyUpdateRequest, ProfileUpdateRequest
 from app.services.groq_service import GroqService, get_groq_service, merge_groq_quota
 from app.services.user_groq import get_user_interview_counts, sanitize_user_for_response
 router = APIRouter(prefix="/api/profile", tags=["profile"])
+@router.put("/account-type")
+async def update_account_type(
+    body: AccountTypeUpdateRequest,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    store: BaseStore = Depends(get_store),
+) -> dict[str, Any]:
+    user = store.get_or_create_user(
+        firebase_uid=auth_user.firebase_uid,
+        email=auth_user.email,
+        full_name=auth_user.name,
+    )
+    updated = store.update_user_profile(user["id"], {"account_type": body.account_type})
+    completed_count, _ = get_user_interview_counts(store, user["id"])
+    return {"user": sanitize_user_for_response(updated, completed_count=completed_count)}
 @router.get("/username-available")
 async def check_username_available(
     username: str = Query(min_length=3, max_length=40),

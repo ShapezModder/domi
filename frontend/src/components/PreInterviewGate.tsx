@@ -14,6 +14,7 @@ interface PreInterviewGateProps {
   totalQuestions: number;
   onEnterRoom: () => void;
   onLeave: () => void;
+  leaveLabel?: string;
 }
 export function PreInterviewGate({
   role,
@@ -21,6 +22,7 @@ export function PreInterviewGate({
   totalQuestions,
   onEnterRoom,
   onLeave,
+  leaveLabel = "Back to dashboard",
 }: PreInterviewGateProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -148,7 +150,7 @@ export function PreInterviewGate({
           }}
           className="rounded-xl border border-line bg-surface px-4 py-2 text-xs font-medium text-ink-secondary hover:border-line-strong hover:text-ink-primary"
         >
-          Back to dashboard
+          {leaveLabel}
         </button>
       </div>
       <div className="grid gap-6 lg:grid-cols-12">

@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { GroqKeyModal } from "@/components/GroqKeyModal";
@@ -12,6 +13,7 @@ type StatusFilter = "all" | "completed" | "in_progress";
 const DAY_LABELS = ["S", "M", "T", "W", "T", "F", "S"];
 const UNLOCK_TAGLINES = ["100% Free", "No Credit Card", "Free Forever"];
 export default function DashboardPage() {
+  const router = useRouter();
   const { user, getIdToken } = useAuth();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [hasSavedResume, setHasSavedResume] = useState(false);
@@ -111,7 +113,15 @@ export default function DashboardPage() {
   }, [interviews, statusFilter, searchQuery]);
   const latestCompleted = completed[0] || null;
   const activeSession = inProgress[0] || null;
-  const needsOnboarding = Boolean(profile && !profile.onboarding_completed);
+  const needsOnboarding = Boolean(profile && !profile.onboarding_completed && profile.account_type !== "enterprise");
+  useEffect(() => {
+    if (profile?.account_type === "enterprise") {
+      router.replace("/enterprise");
+    }
+  }, [profile?.account_type, router]);
+  if (profile?.account_type === "enterprise") {
+    return <DashboardSkeleton />;
+  }
   return (
     <>
       {busy && !profile ? (

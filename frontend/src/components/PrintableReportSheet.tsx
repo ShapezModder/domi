@@ -21,6 +21,8 @@ interface PrintableReportSheetProps {
   verifyUrl: string;
   report: FinalReport;
   turns?: InterviewTurn[];
+  companyName?: string;
+  companyLogoUrl?: string;
 }
 export function PrintableReportSheet({
   candidateName,
@@ -33,6 +35,8 @@ export function PrintableReportSheet({
   verifyUrl,
   report,
   turns = [],
+  companyName = "",
+  companyLogoUrl = "",
 }: PrintableReportSheetProps) {
   const answeredTurns = turns.filter((t) => Boolean(t.evaluation || t.answer_transcript));
   const formattedDate = issuedAt
@@ -48,7 +52,7 @@ export function PrintableReportSheet({
         <thead className="print:table-header-group">
           <tr>
             <td className="pt-[10mm]">
-              <div className="flex items-center justify-center border-b border-[#e5e4df] pb-3">
+              <div className="flex items-center justify-center gap-4 border-b border-[#e5e4df] pb-3">
                 <Image
                   src="/domi-logo.png"
                   alt="domi"
@@ -57,6 +61,28 @@ export function PrintableReportSheet({
                   priority
                   className="h-7 w-auto object-contain"
                 />
+                {(companyName || companyLogoUrl) && (
+                  <>
+                    <span className="text-xs font-semibold text-[#7a7872]">×</span>
+                    <div className="flex items-center gap-2">
+                      {companyLogoUrl && (
+                        <Image
+                          src={companyLogoUrl}
+                          alt={companyName || "Enterprise"}
+                          width={96}
+                          height={32}
+                          unoptimized
+                          className="h-7 w-auto max-w-[110px] object-contain"
+                        />
+                      )}
+                      {companyName && (
+                        <span className="text-xs font-bold uppercase tracking-wider text-[#141413]">
+                          {companyName}
+                        </span>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
             </td>
           </tr>

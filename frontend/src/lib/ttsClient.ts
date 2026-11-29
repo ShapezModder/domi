@@ -1,4 +1,4 @@
-import { synthesizeSpeech } from "./api";
+import { synthesizePublicInviteSpeech, synthesizeSpeech } from "./api";
 let ttsWorker: Worker | null = null;
 let activeAudio: HTMLAudioElement | null = null;
 let activeObjectUrl: string | null = null;
@@ -113,14 +113,17 @@ export async function speakMayaTurn(
   token: string | null,
   onStart: () => void,
   onEnd: () => void,
-  onPreparing?: () => void
+  onPreparing?: () => void,
+  publicInviteToken?: string
 ): Promise<void> {
   stopMayaSpeaking();
   const requestId = activeRequestId;
   onPreparing?.();
   try {
-    if (token) {
-      const orpheusBlob = await synthesizeSpeech(token, text);
+    if (token || publicInviteToken) {
+      const orpheusBlob = token
+        ? await synthesizeSpeech(token, text)
+        : await synthesizePublicInviteSpeech(publicInviteToken as string, text);
       if (requestId !== activeRequestId) return;
       await playAudioBlob(orpheusBlob, requestId, onStart, onEnd);
       return;

@@ -19,6 +19,7 @@ class InMemoryStore(BaseStore):
         self.interviews: dict[str, dict[str, Any]] = {}
         self.turns: dict[str, list[dict[str, Any]]] = {}
         self.verified_reports: dict[str, dict[str, Any]] = {}
+        self.enterprise_invites: dict[str, dict[str, Any]] = {}
         self.proctoring_events: dict[str, list[dict[str, Any]]] = {}
         self.snapshot_uploads: list[dict[str, Any]] = []
         self.deleted_snapshots: list[str] = []
@@ -56,6 +57,30 @@ class InMemoryStore(BaseStore):
             if user.get("username") == username:
                 return user
         return None
+    def get_user_by_id(self, user_id: str) -> Optional[dict[str, Any]]:
+        return self.users.get(user_id)
+    def create_enterprise_invite(self, record: dict[str, Any]) -> dict[str, Any]:
+        iid = str(uuid.uuid4())
+        row = {
+            "id": iid,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+            **record,
+        }
+        self.enterprise_invites[iid] = row
+        return row
+    def list_enterprise_invites(self, enterprise_user_id: str, limit: int = 60) -> list[dict[str, Any]]:
+        items = [i for i in self.enterprise_invites.values() if i["enterprise_user_id"] == enterprise_user_id]
+        return list(reversed(items))[:limit]
+    def get_enterprise_invite_by_id(self, invite_id: str) -> Optional[dict[str, Any]]:
+        return self.enterprise_invites.get(invite_id)
+    def get_enterprise_invite_by_token(self, invite_token: str) -> Optional[dict[str, Any]]:
+        for item in self.enterprise_invites.values():
+            if item.get("invite_token") == invite_token:
+                return item
+        return None
+    def list_interviews_by_invite(self, invite_id: str) -> list[dict[str, Any]]:
+        return [i for i in self.interviews.values() if i.get("invite_id") == invite_id]
     def save_resume_profile(self, user_id: str, parsed_json: dict[str, Any], ocr_engine: str) -> dict[str, Any]:
         existing = self.get_latest_resume_profile(user_id)
         if existing:
@@ -89,7 +114,7 @@ class InMemoryStore(BaseStore):
         self.turns[iid] = []
         return row
     def list_interviews(self, user_id: str, limit: int = 20) -> list[dict[str, Any]]:
-        return [i for i in self.interviews.values() if i["user_id"] == user_id][:limit]
+        return [i for i in self.interviews.values() if i["user_id"] == user_id and not i.get("invite_id")][:limit]
     def get_interview(self, interview_id: str) -> Optional[dict[str, Any]]:
         return self.interviews.get(interview_id)
     def update_interview(self, interview_id: str, updates: dict[str, Any]) -> dict[str, Any]:
@@ -1238,3 +1263,231 @@ async def test_t20_groq_with_raw_response_async_parse_extracts_headers_and_usage
     assert service.last_usage_meta is not None
     assert service.last_usage_meta["total_tokens"] == 155
     assert service.last_usage_meta["requests_remaining"] == 14397
+def test_t21_enterprise_onboarding_groq_gate_and_single_attempt_invite_link(test_env):
+    client, _, fake_groq, _ = test_env
+    fake_groq.responses = [
+        {
+            "pillar": "resume",
+            "difficulty": "intermediate",
+            "focus_topic": "Distributed Systems",
+            "question_text": "Walk me through how you handle idempotent retries in payment webhooks.",
+        },
+        {
+            "evaluation": {
+                "scores": {
+                    "technical_correctness": 8.5,
+                    "conceptual_understanding": 8.0,
+                    "clarity_of_explanation": 8.5,
+                    "completeness": 8.0,
+                    "smoothness_and_confidence": 8.5,
+                },
+                "strengths": ["Idempotency key design"],
+                "areas_of_improvement": ["Mention dead-letter alerting"],
+                "delivery_feedback": "Structured and clear.",
+                "improved_sample_answer": "Persist unique webhook IDs inside a DB transaction before applying credits.",
+            },
+            "next_question": None,
+        },
+        {
+            "executive_summary": "Strong backend systems depth and clear communication.",
+            "top_strengths": ["Transactional idempotency"],
+            "priority_gaps": ["Dead-letter observability"],
+            "communication_and_confidence_summary": "Concise.",
+            "ethical_readiness_summary": "Balanced judgment.",
+            "preparation_recommendations": ["Add webhook replay metrics."],
+        },
+    ]
+    acct = client.put("/api/profile/account-type", json={"account_type": "enterprise"})
+    assert acct.status_code == 200
+    assert acct.json()["user"]["account_type"] == "enterprise"
+    ent_prof = client.put(
+        "/api/enterprise/profile",
+        json={
+            "full_name": "Rhea Kapoor",
+            "company_name": "Acme Robotics",
+            "company_logo_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+            "company_website": "https://acmerobotics.example.com",
+            "company_industry": "AI & Data Engineering",
+            "company_size": "51-200",
+            "company_description": "Autonomous robotics stack.",
+            "enterprise_onboarding_completed": True,
+        },
+    )
+    assert ent_prof.status_code == 200
+    assert ent_prof.json()["user"]["company_name"] == "Acme Robotics"
+    locked = client.post(
+        "/api/enterprise/invites",
+        json={
+            "candidate_name": "Priya Nair",
+            "candidate_email": "priya@example.com",
+            "role": "Backend Engineer",
+            "difficulty": "intermediate",
+            "total_questions": 4,
+            "scheduled_at_ist": "2026-11-30T15:30",
+            "max_attempts": 1,
+        },
+    )
+    assert locked.status_code == 402
+    ent_key = "gsk_AcmeEnterpriseLiveKey1234567890XYZ"
+    saved_key = client.put("/api/profile/groq-key", json={"api_key": ent_key})
+    assert saved_key.status_code == 200
+    created = client.post(
+        "/api/enterprise/invites",
+        json={
+            "candidate_name": "Priya Nair",
+            "candidate_email": "priya@example.com",
+            "role": "Backend Engineer",
+            "difficulty": "intermediate",
+            "total_questions": 4,
+            "scheduled_at_ist": "2026-11-30T15:30",
+            "enforce_schedule": False,
+            "max_attempts": 1,
+            "notes": "Platform round 1",
+        },
+    )
+    assert created.status_code == 201
+    invite_meta = created.json()["invite"]
+    token = invite_meta["invite_token"]
+    assert invite_meta["max_attempts"] == 1
+    assert invite_meta["attempts_remaining"] == 1
+    assert "IST" in invite_meta["scheduled_at_ist_label"]
+    orig_override = app.dependency_overrides.pop(get_current_user, None)
+    try:
+        anon_client = TestClient(app)
+        pub = anon_client.get(f"/api/public/invites/{token}")
+        assert pub.status_code == 200
+        pub_json = pub.json()
+        assert pub_json["company"]["company_name"] == "Acme Robotics"
+        assert pub_json["can_attempt"] is True
+        assert pub_json["attempts_remaining"] == 1
+        missing_resume = anon_client.post(f"/api/public/invites/{token}/start", json={"resume_json": {}})
+        assert missing_resume.status_code == 400
+        started = anon_client.post(f"/api/public/invites/{token}/start", json={"resume_json": {"skills": ["Python", "PostgreSQL"], "summary": "Backend engineer experienced with idempotent distributed payment webhooks."}})
+        assert started.status_code == 201
+        interview_id = started.json()["interview"]["id"]
+        webp_b64 = base64.b64encode(b"RIFF\x18\x00\x00\x00WEBPVP8 ").decode("ascii")
+        proc = anon_client.post(
+            f"/api/public/invites/{token}/attempts/{interview_id}/proctor",
+            json={
+                "events": [
+                    {
+                        "turn_index": 0,
+                        "event_type": "look_away",
+                        "severity": "medium",
+                        "confidence": 0.89,
+                        "detail": "Eyes looked left away from screen",
+                        "snapshot_data_url": f"data:image/webp;base64,{webp_b64}",
+                    }
+                ],
+                "snapshot": {"frames_analyzed": 12, "on_screen_frames": 9, "look_away_events": 1},
+            },
+        )
+        assert proc.status_code == 200
+        assert proc.json()["captures_saved"] == 1
+        turn = anon_client.post(
+            f"/api/public/invites/{token}/attempts/{interview_id}/turns",
+            json={"answer_transcript": "We enforce unique idempotency keys in PostgreSQL transactions before processing payments.", "speech_metrics": sample_speech_metrics()},
+        )
+        assert turn.status_code == 200
+        done = anon_client.post(f"/api/public/invites/{token}/attempts/{interview_id}/complete")
+        assert done.status_code == 200
+        assert done.json()["verified_report"]["candidate_name"] == "Priya Nair"
+        assert fake_groq.used_api_keys == [ent_key, ent_key, ent_key]
+        reopened = anon_client.get(f"/api/public/invites/{token}")
+        assert reopened.status_code == 200
+        reopened_json = reopened.json()
+        assert reopened_json["attempts_used"] == 1
+        assert reopened_json["attempts_remaining"] == 0
+        assert reopened_json["can_attempt"] is False
+        assert len(reopened_json["completed_attempts"]) == 1
+        assert reopened_json["completed_attempts"][0]["final_report"]["integrity"]["captures"][0]["event_type"] == "look_away"
+        blocked_retry = anon_client.post(f"/api/public/invites/{token}/start", json={"resume_json": {}})
+        assert blocked_retry.status_code == 409
+    finally:
+        if orig_override is not None:
+            app.dependency_overrides[get_current_user] = orig_override
+    ent_detail = client.get(f"/api/enterprise/invites/{invite_meta['id']}")
+    assert ent_detail.status_code == 200
+    ent_attempts = ent_detail.json()["invite"]["attempts"]
+    assert len(ent_attempts) == 1
+    assert len(ent_attempts[0]["captures"]) == 1
+    assert "IST" in ent_attempts[0]["completed_at_ist"]
+def test_t22_enterprise_two_attempt_invite_and_ist_schedule_lock(test_env):
+    client, _, fake_groq, _ = test_env
+    fake_groq.responses = [
+        {"pillar": "resume", "difficulty": "intermediate", "focus_topic": "API", "question_text": "Explain rate limiting algorithms."},
+        {"evaluation": {"scores": {"technical_correctness": 7.5, "conceptual_understanding": 7.5, "clarity_of_explanation": 7.5, "completeness": 7.5, "smoothness_and_confidence": 7.5}, "strengths": ["Clear"], "areas_of_improvement": ["Compare distributed stores"], "delivery_feedback": "Good.", "improved_sample_answer": "Use token bucket backed by Redis Lua scripts."}, "next_question": None},
+        {"executive_summary": "Attempt 1 summary.", "top_strengths": ["Clear baseline"], "priority_gaps": ["Redis atomic scripting"], "communication_and_confidence_summary": "Steady.", "ethical_readiness_summary": "Solid.", "preparation_recommendations": ["Discuss Redis Lua scripts."]},
+        {"pillar": "resume", "difficulty": "intermediate", "focus_topic": "API", "question_text": "How would you shard a rate limiter across regions?"},
+        {"evaluation": {"scores": {"technical_correctness": 9.0, "conceptual_understanding": 9.0, "clarity_of_explanation": 9.0, "completeness": 8.5, "smoothness_and_confidence": 9.0}, "strengths": ["Regional Redis design"], "areas_of_improvement": ["Mention clock skew"], "delivery_feedback": "Crisp.", "improved_sample_answer": "Use regional Redis clusters with asynchronous global quota sync."}, "next_question": None},
+        {"executive_summary": "Attempt 2 improved significantly.", "top_strengths": ["Multi-region design"], "priority_gaps": ["Clock skew details"], "communication_and_confidence_summary": "Strong.", "ethical_readiness_summary": "Solid.", "preparation_recommendations": ["Cover clock drift."]},
+    ]
+    client.put("/api/profile/account-type", json={"account_type": "enterprise"})
+    client.put(
+        "/api/enterprise/profile",
+        json={"company_name": "VectorLabs", "enterprise_onboarding_completed": True},
+    )
+    client.put("/api/profile/groq-key", json={"api_key": "gsk_VectorLabsKey1234567890ABCD"})
+    locked_sched = client.post(
+        "/api/enterprise/invites",
+        json={
+            "candidate_name": "Future Candidate",
+            "role": "Backend Developer",
+            "difficulty": "intermediate",
+            "total_questions": 4,
+            "scheduled_at_ist": "2099-01-01T14:00",
+            "enforce_schedule": True,
+            "max_attempts": 2,
+        },
+    )
+    assert locked_sched.status_code == 201
+    fut_token = locked_sched.json()["invite"]["invite_token"]
+    two_try = client.post(
+        "/api/enterprise/invites",
+        json={
+            "candidate_name": "Kabir Mehta",
+            "role": "Backend Developer",
+            "difficulty": "intermediate",
+            "total_questions": 4,
+            "scheduled_at_ist": "2026-11-30T10:00",
+            "enforce_schedule": False,
+            "max_attempts": 2,
+        },
+    )
+    assert two_try.status_code == 201
+    token = two_try.json()["invite"]["invite_token"]
+    orig_override = app.dependency_overrides.pop(get_current_user, None)
+    try:
+        anon_client = TestClient(app)
+        fut_view = anon_client.get(f"/api/public/invites/{fut_token}")
+        assert fut_view.status_code == 200
+        assert fut_view.json()["schedule_locked"] is True
+        assert anon_client.post(f"/api/public/invites/{fut_token}/start", json={"resume_json": {"skills": ["Go", "Redis"]}}).status_code == 403
+        sample_resume = {"skills": ["Python", "Redis", "FastAPI"], "summary": "Backend developer specializing in high-throughput distributed systems."}
+        s1 = anon_client.post(f"/api/public/invites/{token}/start", json={"resume_json": sample_resume})
+        assert s1.status_code == 201
+        id1 = s1.json()["interview"]["id"]
+        anon_client.post(f"/api/public/invites/{token}/attempts/{id1}/turns", json={"answer_transcript": "Token bucket controls burst traffic using a bucket refilled at a steady rate.", "speech_metrics": sample_speech_metrics()})
+        c1 = anon_client.post(f"/api/public/invites/{token}/attempts/{id1}/complete")
+        assert c1.status_code == 200
+        after1 = anon_client.get(f"/api/public/invites/{token}").json()
+        assert after1["attempts_used"] == 1
+        assert after1["attempts_remaining"] == 1
+        assert after1["can_attempt"] is True
+        assert len(after1["completed_attempts"]) == 1
+        s2 = anon_client.post(f"/api/public/invites/{token}/start", json={"resume_json": sample_resume})
+        assert s2.status_code == 201
+        id2 = s2.json()["interview"]["id"]
+        assert id2 != id1
+        anon_client.post(f"/api/public/invites/{token}/attempts/{id2}/turns", json={"answer_transcript": "Regional Redis shards with periodic gossip quota sync keep latency local.", "speech_metrics": sample_speech_metrics()})
+        c2 = anon_client.post(f"/api/public/invites/{token}/attempts/{id2}/complete")
+        assert c2.status_code == 200
+        after2 = anon_client.get(f"/api/public/invites/{token}").json()
+        assert after2["attempts_used"] == 2
+        assert after2["attempts_remaining"] == 0
+        assert after2["can_attempt"] is False
+        assert len(after2["completed_attempts"]) == 2
+        assert anon_client.post(f"/api/public/invites/{token}/start", json={"resume_json": {}}).status_code == 409
+    finally:
+        if orig_override is not None:
+            app.dependency_overrides[get_current_user] = orig_override

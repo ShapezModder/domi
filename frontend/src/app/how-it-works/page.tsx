@@ -1,16 +1,25 @@
-"use client";
+import type { Metadata } from "next";
 import Link from "next/link";
-import { useState } from "react";
 import { AppShell } from "@/components/AppShell";
-import { useAuth } from "@/components/AuthProvider";
 import { Reveal, SiteFooter } from "@/components/MarketingChrome";
+import { PhaseWalkthrough, type SessionPhaseItem } from "@/components/PhaseWalkthrough";
+import { PublicCtaLink } from "@/components/PublicCtaLink";
+import { Breadcrumbs, FaqSection, type FaqItem } from "@/components/SeoBlocks";
+import { buildPageMetadata } from "@/lib/seo";
+export const metadata: Metadata = buildPageMetadata({
+  title: "How domi Works — 4-Stage Spoken AI Interview Workflow",
+  description:
+    "Explore how domi parses resumes locally in your browser, calibrates target roles, runs 5-phase live voice interviews with Maya, and issues QR-verified PDF credentials.",
+  path: "/how-it-works",
+  keywords: ["how AI interview works", "local resume OCR", "spoken mock interview workflow"],
+});
 const PIPELINE_STEPS = [
   {
     step: "01",
     tag: "Onboard once",
     title: "Silent local resume parsing",
     summary:
-      "Drop your PDF resume during onboarding. OCRia-nano-1 runs directly inside your browser to extract projects, coursework, internships, technical stack, and personal interests.",
+      "Drop your PDF resume during onboarding. In-browser OCR extracts projects, coursework, internships, technical stack, and personal interests directly on your device.",
     details: [
       "Zero PDF bytes leave your device during extraction",
       "Structured skills & project claims saved to your profile",
@@ -36,11 +45,11 @@ const PIPELINE_STEPS = [
     tag: "Live voice call",
     title: "1-on-1 spoken conversation with Maya",
     summary:
-      "No awkward text boxes or rigid scripts. Speak naturally while Maya listens through local speech-to-text, synthesizes natural voice responses, and cross-questions your answers.",
+      "No awkward text boxes or rigid scripts. Speak naturally while Maya transcribes speech locally, synthesizes natural voice responses, and cross-questions your answers.",
     details: [
       "Hands-free turn-taking with real-time pause & pace sensing",
       "Follow-ups anchored to the exact architecture you described",
-      "Live webcam framing & gaze stability checks stay 100% local",
+      "Silent webcam framing & gaze checks stay inside your session",
     ],
     badge: "Real-time voice",
   },
@@ -58,7 +67,7 @@ const PIPELINE_STEPS = [
     badge: "Cryptographic proof",
   },
 ];
-const SESSION_PHASES = [
+const SESSION_PHASES: SessionPhaseItem[] = [
   {
     phase: "Phase 01",
     name: "Warmup & Rapport",
@@ -95,14 +104,22 @@ const SESSION_PHASES = [
     purpose: "Turns every practice loop into measurable improvement you can verify and share.",
   },
 ];
+const WORKFLOW_FAQS: FaqItem[] = [
+  {
+    question: "How long does a complete domi interview loop take?",
+    answer: "A standard 6-question interview loop takes roughly 12 to 15 minutes from hardware verification to finalized signed PDF report.",
+  },
+  {
+    question: "What happens if my voice answer takes a few seconds to process?",
+    answer: "Clear on-screen banners show when your audio is being transcribed locally, sent for rubric evaluation, and converted into the next spoken question.",
+  },
+];
 export default function HowItWorksPage() {
-  const { user, loading } = useAuth();
-  const [activePhase, setActivePhase] = useState(0);
-  const primaryHref = !loading && user ? "/interview/setup" : "/auth";
   return (
     <AppShell>
-      <div className="space-y-16 pb-6">
-        <section className="pt-4 sm:pt-8">
+      <div className="space-y-14 pb-6">
+        <section className="space-y-4 pt-2 sm:pt-4">
+          <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "How it works" }]} />
           <Reveal>
             <div className="inline-flex items-center gap-2 rounded-full border border-line bg-accent-tint/70 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-wider text-accent">
               <span className="h-1.5 w-1.5 rounded-full bg-accent" />
@@ -115,13 +132,13 @@ export default function HowItWorksPage() {
               domi replaces passive question banks with a realistic, spoken 1-on-1 engineering loop that reads your actual projects locally, challenges your assumptions live, and issues verifiable proof of readiness.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link
-                href={primaryHref}
-                prefetch
+              <PublicCtaLink
+                authHref="/interview/setup"
+                guestHref="/auth"
+                authLabel="Start a mock interview"
+                guestLabel="Start practicing free"
                 className="fy-primary inline-flex h-11 items-center justify-center rounded-xl px-6 text-sm font-semibold transition-colors"
-              >
-                {user ? "Start a mock interview" : "Start practicing free"}
-              </Link>
+              />
               <Link
                 href="/evaluation"
                 prefetch
@@ -193,62 +210,9 @@ export default function HowItWorksPage() {
               </p>
             </div>
           </Reveal>
-          <div className="mt-8 grid gap-6 lg:grid-cols-12">
-            <div className="space-y-2 lg:col-span-5">
-              {SESSION_PHASES.map((p, index) => {
-                const selected = index === activePhase;
-                return (
-                  <button
-                    key={p.phase}
-                    type="button"
-                    onClick={() => setActivePhase(index)}
-                    className={`flex w-full items-center justify-between rounded-xl border px-4 py-3.5 text-left transition-all ${
-                      selected
-                        ? "border-accent bg-accent-tint/70 shadow-sm"
-                        : "border-line bg-surface hover:border-line-strong hover:bg-inset"
-                    }`}
-                  >
-                    <div>
-                      <p className={`font-mono text-[11px] font-semibold uppercase tracking-wider ${selected ? "text-accent" : "text-ink-muted"}`}>
-                        {p.phase}
-                      </p>
-                      <p className="mt-0.5 text-sm font-semibold text-ink-primary">{p.name}</p>
-                    </div>
-                    <span className={`rounded-full px-2.5 py-0.5 font-mono text-xs ${selected ? "bg-accent text-white" : "bg-inset text-ink-secondary"}`}>
-                      {p.duration}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="flex flex-col justify-between rounded-2xl border border-line bg-inset p-6 sm:p-8 lg:col-span-7">
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="rounded-full bg-accent-tint px-3 py-1 font-mono text-xs font-semibold text-accent">
-                    {SESSION_PHASES[activePhase].phase} · {SESSION_PHASES[activePhase].name}
-                  </span>
-                  <span className="font-mono text-xs text-ink-muted">
-                    Target window: {SESSION_PHASES[activePhase].duration}
-                  </span>
-                </div>
-                <p className="mt-6 text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                  Sample Maya Prompt
-                </p>
-                <blockquote className="mt-2 rounded-xl border border-line bg-surface p-5 text-base font-medium leading-relaxed text-ink-primary sm:text-lg">
-                  {SESSION_PHASES[activePhase].prompt}
-                </blockquote>
-              </div>
-              <div className="mt-6 border-t border-line pt-5">
-                <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                  What this stage measures
-                </p>
-                <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
-                  {SESSION_PHASES[activePhase].purpose}
-                </p>
-              </div>
-            </div>
-          </div>
+          <PhaseWalkthrough phases={SESSION_PHASES} />
         </section>
+        <FaqSection items={WORKFLOW_FAQS} />
         <section className="fy-hero rounded-[24px] p-7 sm:p-10">
           <div className="relative z-10 flex flex-col justify-between gap-6 md:flex-row md:items-center">
             <div className="max-w-xl">
@@ -261,13 +225,13 @@ export default function HowItWorksPage() {
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
-              <Link
-                href={primaryHref}
-                prefetch
+              <PublicCtaLink
+                authHref="/interview/setup"
+                guestHref="/auth"
+                authLabel="Launch interview setup"
+                guestLabel="Create free account"
                 className="inline-flex h-11 items-center justify-center rounded-xl bg-white px-6 text-sm font-semibold text-ink-primary transition-colors hover:bg-inset"
-              >
-                {user ? "Launch interview setup" : "Create free account"}
-              </Link>
+              />
               <Link
                 href="/privacy"
                 prefetch

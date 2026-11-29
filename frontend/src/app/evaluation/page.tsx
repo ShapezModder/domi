@@ -1,8 +1,17 @@
-"use client";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
-import { useAuth } from "@/components/AuthProvider";
 import { Reveal, SiteFooter } from "@/components/MarketingChrome";
+import { PublicCtaLink } from "@/components/PublicCtaLink";
+import { Breadcrumbs, FaqSection, type FaqItem } from "@/components/SeoBlocks";
+import { buildPageMetadata } from "@/lib/seo";
+export const metadata: Metadata = buildPageMetadata({
+  title: "6-Signal Scoring Rubric & QR Verification",
+  description:
+    "Inspect how domi grades engineering interviews across technical correctness, conceptual depth, clarity, spoken WPM telemetry, completeness, ethical judgment, and HMAC-SHA256 verification.",
+  path: "/evaluation",
+  keywords: ["interview rubric", "speech telemetry", "AI interview scoring", "verified interview certificate"],
+});
 const RUBRIC_SIGNALS = [
   {
     code: "01",
@@ -71,21 +80,32 @@ const TELEMETRY_METRICS = [
   },
   {
     label: "Camera Framing",
-    target: "Local only",
-    note: "Checks eye-line presence and framing stability directly inside your browser.",
+    target: "Manual confirmation",
+    note: "Model flags are unconfirmed notes verified by humans against snapshots.",
+  },
+];
+const EVALUATION_FAQS: FaqItem[] = [
+  {
+    question: "How are QR-verified readiness reports protected against tampering?",
+    answer:
+      "Every finalized report receives a unique verification code backed by a server-issued HMAC-SHA256 digest encoding candidate identity, role, overall score, and timestamp.",
+  },
+  {
+    question: "Does domi automatically disqualify candidates for looking away?",
+    answer:
+      "Never. Vision tracking runs silently without interrupting or logging candidates out, and automated notes are explicitly marked as unconfirmed model signals to review alongside snapshots.",
   },
 ];
 export default function EvaluationPage() {
-  const { user, loading } = useAuth();
-  const primaryHref = !loading && user ? "/interview/setup" : "/auth";
   return (
     <AppShell>
-      <div className="space-y-16 pb-6">
-        <section className="pt-4 sm:pt-8">
+      <div className="space-y-14 pb-6">
+        <section className="space-y-4 pt-2 sm:pt-4">
+          <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Evaluation" }]} />
           <Reveal>
             <div className="inline-flex items-center gap-2 rounded-full border border-line bg-accent-tint/70 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-wider text-accent">
               <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-              Evaluation & Scoring
+              Evaluation &amp; Scoring
             </div>
             <h1 className="mt-5 max-w-4xl text-4xl font-semibold tracking-tight text-ink-primary sm:text-5xl">
               Scored across engineering substance, spoken delivery, and ethical judgment.
@@ -94,13 +114,13 @@ export default function EvaluationPage() {
               Keyword checklists reward rehearsed buzzwords. domi grades every spoken turn across six transparent signals—combining technical reasoning with acoustic delivery metrics and cryptographic verification.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link
-                href={primaryHref}
-                prefetch
+              <PublicCtaLink
+                authHref="/interview/setup"
+                guestHref="/auth"
+                authLabel="Run a scored session"
+                guestLabel="Start free evaluation"
                 className="fy-primary inline-flex h-11 items-center justify-center rounded-xl px-6 text-sm font-semibold transition-colors"
-              >
-                {user ? "Run a scored session" : "Start free evaluation"}
-              </Link>
+              />
               <Link
                 href="/how-it-works"
                 prefetch
@@ -179,10 +199,10 @@ export default function EvaluationPage() {
               <div>
                 <p className="font-mono text-xs font-medium uppercase tracking-wider text-accent">Tamper-evident credentials</p>
                 <h2 className="mt-1.5 text-2xl font-semibold tracking-tight text-ink-primary">
-                  HMAC-SHA256 signed PDF reports & QR verification
+                  HMAC-SHA256 signed PDF reports &amp; QR verification
                 </h2>
                 <p className="mt-3 text-sm leading-relaxed text-ink-secondary">
-                  Every completed assessment can be exported as a clean white-page PDF report. Each document carries a cryptographic verification code and scannable QR link pointing to <span className="font-mono text-xs text-ink-primary">/verify/[code]</span> so recruiters, mentors, or campus placement cells can confirm authenticity in one click.
+                  Every completed assessment can be exported as a clean white-page PDF report carrying a cryptographic verification code and scannable QR link so recruiters can confirm authenticity in one click.
                 </p>
               </div>
               <div className="mt-6 grid gap-3 sm:grid-cols-3">
@@ -196,8 +216,16 @@ export default function EvaluationPage() {
                 </div>
                 <div className="rounded-xl border border-line bg-inset p-3.5">
                   <p className="font-mono text-xs font-semibold text-accent">03 · Shareable</p>
-                  <p className="mt-1 text-xs text-ink-secondary">Attach badges to your public /u/[username] student profile.</p>
+                  <p className="mt-1 text-xs text-ink-secondary">Attach badges to your public student profile or recruiter dossier.</p>
                 </div>
+              </div>
+              <div className="mt-5 flex flex-wrap gap-4 border-t border-line pt-4 text-xs font-semibold">
+                <Link href="/for-enterprise" prefetch className="text-[#1d4ed8] transition-colors hover:underline">
+                  Enterprise Candidate Dossiers →
+                </Link>
+                <Link href="/privacy" prefetch className="text-accent transition-colors hover:underline">
+                  Read privacy model →
+                </Link>
               </div>
             </div>
           </Reveal>
@@ -219,7 +247,7 @@ export default function EvaluationPage() {
                     <span className="font-mono font-semibold">8.7</span>
                   </div>
                   <div className="flex items-center justify-between border-b border-white/15 pb-2">
-                    <span>Smoothness & pace</span>
+                    <span>Smoothness &amp; pace</span>
                     <span className="font-mono font-semibold">136 WPM</span>
                   </div>
                   <div className="flex items-center justify-between">
@@ -229,17 +257,18 @@ export default function EvaluationPage() {
                 </div>
               </div>
               <div className="relative z-10 mt-8">
-                <Link
-                  href={primaryHref}
-                  prefetch
+                <PublicCtaLink
+                  authHref="/interview/setup"
+                  guestHref="/auth"
+                  authLabel="Start your next evaluation"
+                  guestLabel="Get your verified score"
                   className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-white px-5 text-sm font-semibold text-ink-primary transition-colors hover:bg-inset"
-                >
-                  {user ? "Start your next evaluation" : "Get your verified score"}
-                </Link>
+                />
               </div>
             </div>
           </Reveal>
         </section>
+        <FaqSection items={EVALUATION_FAQS} />
       </div>
       <SiteFooter />
     </AppShell>

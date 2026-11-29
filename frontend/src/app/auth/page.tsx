@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
-import { fetchProfile, setAccountType } from "@/lib/api";
+import { fetchProfile, pingHealth, setAccountType } from "@/lib/api";
 import { setCachedProfile } from "@/lib/dataCache";
 import type { AccountType } from "@/lib/types";
 function AuthContent() {
@@ -19,6 +19,7 @@ function AuthContent() {
   const [error, setError] = useState("");
   const manualAuthInFlight = useRef(false);
   useEffect(() => {
+    pingHealth();
     if (typeof window !== "undefined") {
       const p = new URLSearchParams(window.location.search).get("portal");
       if (p === "enterprise") {
@@ -108,8 +109,8 @@ function AuthContent() {
         <div className="grid w-full max-w-4xl overflow-hidden rounded-[24px] border border-line bg-surface shadow-[0_24px_60px_-28px_rgba(19,26,21,0.2)] md:min-h-[560px] md:grid-cols-12">
           <div className="flex flex-col items-center justify-center border-b border-line bg-white p-6 text-center sm:p-8 md:col-span-6 md:border-b-0 md:border-r">
             <Image
-              src="/domi.gif"
-              alt="domi"
+              src="/domi.webp"
+              alt="domi AI interview assistant walkthrough animation"
               width={640}
               height={360}
               unoptimized

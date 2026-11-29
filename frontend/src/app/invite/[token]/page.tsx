@@ -284,7 +284,7 @@ export default function CandidateInvitePage() {
         <div className="mx-auto max-w-4xl">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-5 py-3">
             <div className="flex items-center gap-3">
-              <Image src="/domi-logo.png" alt="domi" width={96} height={30} className="h-5 w-auto object-contain" />
+              <Image src="/domi-logo.webp" alt="domi AI interview assistant logo" width={96} height={30} className="h-5 w-auto object-contain" />
               <span className="text-xs text-ink-muted">×</span>
               <div className="flex items-center gap-2">
                 {company.company_logo_url && (
@@ -325,7 +325,7 @@ export default function CandidateInvitePage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5">
-                <Image src="/domi-logo.png" alt="domi" width={88} height={28} className="h-4 w-auto object-contain" />
+                <Image src="/domi-logo.webp" alt="domi AI interview assistant logo" width={88} height={28} className="h-4 w-auto object-contain" />
                 <span className="text-[11px] text-ink-muted">×</span>
                 {company.company_logo_url && (
                   <Image
@@ -448,8 +448,8 @@ export default function CandidateInvitePage() {
           <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-surface px-5 py-4 shadow-sm">
             <div className="flex flex-wrap items-center gap-3.5">
               <Image
-                src="/domi-logo.png"
-                alt="domi"
+                src="/domi-logo.webp"
+                alt="domi AI interview assistant logo"
                 width={110}
                 height={36}
                 priority

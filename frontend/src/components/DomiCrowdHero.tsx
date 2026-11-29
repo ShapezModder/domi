@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { animate, stagger } from "motion";
+import { PublicCtaLink } from "./PublicCtaLink";
 const ASSET = (id: string) =>
   `https://wbarljqnwyapytycfglm.supabase.co/storage/v1/object/public/canvas_assets/c5b084d7-d978-4942-8775-19c92226e9c1/${id}.svg`;
 const PEEPS = [
@@ -172,7 +173,7 @@ interface ReachSlot {
   hx: number;
   ty: number;
 }
-export function DomiCrowdHero({ primaryHref }: { primaryHref: string }) {
+export function DomiCrowdHero({ primaryHref = "/auth" }: { primaryHref?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const root = ref.current;
@@ -240,7 +241,7 @@ export function DomiCrowdHero({ primaryHref }: { primaryHref: string }) {
     for (let i = 0; i < 36; i++) {
       const el = document.createElement("div");
       el.innerHTML =
-        '<div class="pe"><div class="hp"><img alt="" draggable="false" decoding="async"><i class="ok"><svg viewBox="0 0 24 24"><path fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></svg></i></div></div>';
+        '<div class="pe"><div class="hp"><img alt="Interview candidate portrait" draggable="false" decoding="async"><i class="ok"><svg viewBox="0 0 24 24"><path fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></svg></i></div></div>';
       crowd.appendChild(el);
       const pe = el.firstChild as HTMLElement;
       const hp = pe.firstChild as HTMLElement;
@@ -690,7 +691,7 @@ export function DomiCrowdHero({ primaryHref }: { primaryHref: string }) {
       <div className="hero">
         <span className="kick">
           <i />
-          1-on-1 Voice Mock Interviews
+          For Students &amp; Enterprise Hiring
         </span>
         <h1>
           <span className="ph p1">
@@ -704,14 +705,18 @@ export function DomiCrowdHero({ primaryHref }: { primaryHref: string }) {
           </span>
         </h1>
         <p className="lead">
-          domi reads your resume locally in your browser, conducts natural spoken interviews with Maya, scores clarity and confidence, and issues QR-verified reports.
+          Practice spoken AI interviews free with local PDF OCR—or screen candidates at scale with co-branded IST links and QR-verified dossiers.
         </p>
         <div className="ctas">
-          <Link href={primaryHref} prefetch className="hbtn pri">
-            Start practicing free
-          </Link>
-          <Link href="/how-it-works" prefetch className="hbtn">
-            See how it works
+          <PublicCtaLink
+            authHref="/dashboard"
+            guestHref={primaryHref}
+            authLabel="Open workspace"
+            guestLabel="Start practicing free"
+            className="hbtn pri"
+          />
+          <Link href="/for-enterprise" prefetch className="hbtn">
+            For Enterprise →
           </Link>
         </div>
       </div>
@@ -720,8 +725,8 @@ export function DomiCrowdHero({ primaryHref }: { primaryHref: string }) {
       <div className="beacon" aria-hidden="true">
         <div className="btile">
           <Image
-            src="/domi-mark.png"
-            alt="domi"
+            src="/domi-mark.webp"
+            alt="domi brand mark"
             width={40}
             height={40}
             priority

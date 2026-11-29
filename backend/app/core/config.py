@@ -5,6 +5,7 @@ class Settings(BaseSettings):
     app_name: str = "domi API"
     port: int = 8000
     allowed_origins: str = "http://localhost:3000"
+    allowed_origin_regex: str = r"^https://[a-zA-Z0-9-]+\.vercel\.app$"
     groq_api_key: str = ""
     groq_tts_api_key: str = ""
     groq_tts_model: str = "canopylabs/orpheus-v1-english"
@@ -18,7 +19,10 @@ class Settings(BaseSettings):
     report_signing_secret: str = ""
     openface_bin: str = ""
     def cors_origins(self) -> list[str]:
-        return [origin.strip() for origin in self.allowed_origins.split(",") if origin.strip()]
+        return [origin.strip().rstrip("/") for origin in self.allowed_origins.split(",") if origin.strip()]
+    def cors_origin_regex(self) -> str | None:
+        cleaned = self.allowed_origin_regex.strip()
+        return cleaned or None
     def signing_key(self) -> bytes:
         raw = self.report_signing_secret or self.supabase_service_role_key or "domi-dev-signing-key"
         return raw.encode("utf-8")

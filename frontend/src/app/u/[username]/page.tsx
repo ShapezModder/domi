@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { canonicalUrl } from "@/lib/seo";
 import type { PublicProfile } from "@/lib/types";
 const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
 async function loadPublicProfile(username: string): Promise<PublicProfile | null> {
@@ -24,20 +25,33 @@ export async function generateMetadata({
   const profile = await loadPublicProfile(username);
   if (!profile) {
     return {
-      title: "Profile not found · domi",
+      title: "Profile not found",
+      robots: {
+        index: false,
+        follow: false,
+      },
     };
   }
-  const title = `View ${profile.full_name}'s profile on domi`;
+  const title = `${profile.full_name} — Verified Profile`;
   const fallbackSub = [profile.degree, profile.institution].filter(Boolean).join(" at ");
   const description =
     profile.bio || (fallbackSub ? `${fallbackSub} · ${profile.experience_level}` : "Verified candidate profile on domi.");
+  const url = canonicalUrl(`/u/${encodeURIComponent(username)}`);
   return {
     title,
     description,
+    alternates: {
+      canonical: url,
+    },
+    robots: {
+      index: true,
+      follow: true,
+    },
     openGraph: {
       title,
       description,
       type: "profile",
+      url,
       images: [
         {
           url: `/u/${encodeURIComponent(username)}/opengraph-image`,
@@ -78,8 +92,8 @@ export default async function PublicProfilePage({
           <Link href="/" className="flex items-center gap-2.5 text-base font-semibold tracking-tight text-ink-primary">
             <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-white p-1 shadow-sm">
               <Image
-                src="/domi-mark.png"
-                alt=""
+                src="/domi-mark.webp"
+                alt="domi brand mark"
                 width={24}
                 height={24}
                 className="h-5 w-5 object-contain select-none"

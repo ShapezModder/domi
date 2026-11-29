@@ -54,8 +54,8 @@ export function PrintableReportSheet({
             <td className="pt-[10mm]">
               <div className="flex items-center justify-center gap-4 border-b border-[#e5e4df] pb-3">
                 <Image
-                  src="/domi-logo.png"
-                  alt="domi"
+                  src="/domi-logo.webp"
+                  alt="domi report header logo"
                   width={120}
                   height={40}
                   priority

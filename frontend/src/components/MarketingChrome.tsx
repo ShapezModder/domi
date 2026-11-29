@@ -38,8 +38,8 @@ export function SiteFooter() {
         <div className="md:col-span-4">
           <Link href="/" prefetch className="inline-block" aria-label="domi">
             <Image
-              src="/domi-footer.gif"
-              alt="domi"
+              src="/domi-footer.webp"
+              alt="domi — AI Powered Interview Assistant"
               width={420}
               height={160}
               unoptimized
@@ -64,6 +64,11 @@ export function SiteFooter() {
                 </Link>
               </li>
               <li>
+                <Link href="/for-enterprise" prefetch className="transition-colors hover:text-accent">
+                  For Enterprise
+                </Link>
+              </li>
+              <li>
                 <Link href="/evaluation" prefetch className="transition-colors hover:text-accent">
                   Evaluation
                 </Link>
@@ -83,6 +88,11 @@ export function SiteFooter() {
               <li>
                 <Link href="/auth" prefetch className="transition-colors hover:text-accent">
                   Sign in
+                </Link>
+              </li>
+              <li>
+                <Link href="/auth?portal=enterprise" prefetch className="transition-colors hover:text-accent">
+                  Enterprise Portal
                 </Link>
               </li>
               <li>

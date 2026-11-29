@@ -28,7 +28,7 @@ const GUIDE_STEPS: GuideStep[] = [
     description:
       "Open groq.com in a new tab. Groq gives every account generous free AI limits with zero credit card needed.",
     hint: "Click Open groq.com below, then switch right back here.",
-    image: "/1.png",
+    image: "/1.webp",
     imageTone: "light",
   },
   {
@@ -37,7 +37,7 @@ const GUIDE_STEPS: GuideStep[] = [
     description:
       "Look at the top-right navbar on groq.com and click the highlighted orange START BUILDING button.",
     hint: "Positioned next to Contact in the top-right corner.",
-    image: "/2.png",
+    image: "/2.webp",
     imageTone: "light",
   },
   {
@@ -46,7 +46,7 @@ const GUIDE_STEPS: GuideStep[] = [
     description:
       "Log in or create a free GroqCloud account using Google, GitHub, SSO, or email—no billing info required.",
     hint: "Google or GitHub signs you in with one click.",
-    image: "/3.png",
+    image: "/3.webp",
     imageTone: "dark",
   },
   {
@@ -55,7 +55,7 @@ const GUIDE_STEPS: GuideStep[] = [
     description:
       "Once your GroqCloud dashboard opens, click API Keys in the top-right navigation bar.",
     hint: "Right beside Playground and Dashboard.",
-    image: "/4.png",
+    image: "/4.webp",
     imageTone: "dark",
   },
   {
@@ -64,7 +64,7 @@ const GUIDE_STEPS: GuideStep[] = [
     description:
       "On the API Keys page, click the + Create API Key button in the upper right corner.",
     hint: "This opens the key naming dialog.",
-    image: "/5.png",
+    image: "/5.webp",
     imageTone: "dark",
   },
   {
@@ -73,7 +73,7 @@ const GUIDE_STEPS: GuideStep[] = [
     description:
       "Set a display name like \"Domi Key\", keep Expiration on \"No expiration\", and click Submit.",
     hint: "Choosing No expiration ensures your key never expires mid-prep.",
-    image: "/6.png",
+    image: "/6.webp",
     imageTone: "dark",
   },
   {
@@ -82,7 +82,7 @@ const GUIDE_STEPS: GuideStep[] = [
     description:
       "Click Copy immediately to copy your gsk_... secret key (Groq displays it once), then click Next Step.",
     hint: "Click Done on Groq after copying, then paste it in Step 8.",
-    image: "/7.png",
+    image: "/7.webp",
     imageTone: "dark",
   },
   {

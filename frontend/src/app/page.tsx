@@ -1,11 +1,29 @@
-"use client";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
-import { useAuth } from "@/components/AuthProvider";
 import { DomiCrowdHero } from "@/components/DomiCrowdHero";
+import { DualTrack3DShowcase } from "@/components/DualTrack3DShowcase";
 import { Reveal, SiteFooter } from "@/components/MarketingChrome";
+import { BackendWarmupBeacon, PublicCtaLink } from "@/components/PublicCtaLink";
+import { FaqSection, JsonLd, type FaqItem } from "@/components/SeoBlocks";
+import { buildPageMetadata, SITE_URL } from "@/lib/seo";
+export const metadata: Metadata = buildPageMetadata({
+  title: "domi — AI Mock Interviews for Students & Enterprise Hiring",
+  description:
+    "Practice spoken technical interviews free with browser-local PDF resume OCR, or launch co-branded zero-login IST enterprise candidate screens with QR-verified dossiers.",
+  path: "/",
+  keywords: [
+    "AI interview assistant",
+    "AI mock interview",
+    "technical interview preparation",
+    "voice interview practice",
+    "enterprise candidate screening",
+    "zero login AI interviews",
+    "verified interview report",
+  ],
+});
 const PLATFORM_PILLARS = [
-  { metric: "100% Local", label: "PDF OCR, mic STT & webcam stay in-browser" },
+  { metric: "100% Local", label: "PDF OCR, mic STT & framing stay in-browser" },
   { metric: "6 Signals", label: "Technical depth, delivery & ethical judgment" },
   { metric: "Live Voice", label: "Hands-free 1-on-1 cross-questioning with Maya" },
   { metric: "HMAC-SHA256", label: "Cryptographically signed QR readiness reports" },
@@ -13,10 +31,17 @@ const PLATFORM_PILLARS = [
 const DEEP_DIVE_PAGES = [
   {
     href: "/how-it-works",
-    tag: "Workflow",
+    tag: "Student Workflow",
     title: "How it works",
     desc: "Walk through all four stages—from silent local resume parsing and role calibration to Maya’s live 5-phase voice loop.",
     cta: "Explore workflow",
+  },
+  {
+    href: "/for-enterprise",
+    tag: "Enterprise Hiring",
+    title: "For Enterprise",
+    desc: "Configure company branding and your org Groq key, issue IST-scheduled no-sign-in invite links, and audit candidate photo dossiers.",
+    cta: "Explore enterprise features",
   },
   {
     href: "/evaluation",
@@ -33,13 +58,59 @@ const DEEP_DIVE_PAGES = [
     cta: "Read privacy model",
   },
 ];
+const HOME_FAQS: FaqItem[] = [
+  {
+    question: "How does domi conduct mock interviews without uploading my PDF resume?",
+    answer:
+      "domi runs local PDF and OCR text extraction directly inside your browser using a WebAssembly parser, saving only the structured skills and project context you approve.",
+  },
+  {
+    question: "What does the 6-signal interview evaluation score measure?",
+    answer:
+      "Every spoken response is scored out of 10 across technical correctness, conceptual understanding, clarity of explanation, completeness, spoken smoothness & confidence (WPM, pauses, fillers), and ethical judgment.",
+  },
+  {
+    question: "Can companies schedule no-sign-in candidate interviews on domi?",
+    answer:
+      "Yes. Enterprise accounts add their company profile, logo, and free Groq API key, schedule candidate links in IST with 1 or 2 allowed attempts, and review reports and captured snapshots with zero candidate login required.",
+  },
+  {
+    question: "Are candidates free to practice unlimited mock interviews?",
+    answer:
+      "Your first mock interview is completely free out of the box, and linking a free GroqCloud API key unlocks unlimited mock interviews at zero platform cost.",
+  },
+];
 export default function HomePage() {
-  const { user, loading } = useAuth();
-  const primaryHref = !loading && user ? "/dashboard" : "/auth";
-  const interviewHref = !loading && user ? "/interview/setup" : "/auth";
+  const softwareSchema = {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: "domi",
+    applicationCategory: "EducationalApplication",
+    operatingSystem: "Web",
+    url: SITE_URL,
+    description:
+      "AI-powered spoken technical interview preparation and enterprise hiring evaluation platform with local OCR, live speech scoring, and QR-verified reports.",
+    offers: {
+      "@type": "Offer",
+      price: "0",
+      priceCurrency: "USD",
+    },
+  };
+  const organizationSchema = {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: "domi",
+    url: SITE_URL,
+    logo: `${SITE_URL}/domi-logo.webp`,
+    description:
+      "AI-powered spoken mock interview platform for students and zero-login technical hiring portal for enterprises.",
+  };
   return (
     <AppShell fullBleed>
-      <DomiCrowdHero primaryHref={primaryHref} />
+      <BackendWarmupBeacon />
+      <JsonLd data={softwareSchema} />
+      <JsonLd data={organizationSchema} />
+      <DomiCrowdHero primaryHref="/auth" />
       <div className="mx-auto max-w-6xl space-y-20 bg-canvas px-4 py-12 sm:px-6 sm:py-16">
         <Reveal>
           <section aria-label="Platform capabilities" className="grid gap-3 border-y border-line py-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -51,15 +122,18 @@ export default function HomePage() {
             ))}
           </section>
         </Reveal>
+        <Reveal>
+          <DualTrack3DShowcase />
+        </Reveal>
         <section className="space-y-8">
           <Reveal>
             <div className="max-w-3xl">
               <p className="font-mono text-xs font-medium uppercase tracking-wider text-accent">Complete Interview Stack</p>
               <h2 className="mt-2 text-3xl font-semibold tracking-tight text-ink-primary sm:text-4xl">
-                Everything a candidate needs to practice, measure, and prove readiness.
+                Everything students and hiring teams need to evaluate readiness.
               </h2>
               <p className="mt-3 text-base leading-relaxed text-ink-secondary">
-                Built from the ground up for students and early-career engineers—combining real-time spoken AI interviews with verifiable credentials and zero-upload privacy.
+                Uniting real-time spoken AI interviews with browser-local OCR, no-login enterprise screening, and cryptographically signed verification credentials.
               </p>
             </div>
           </Reveal>
@@ -109,13 +183,13 @@ export default function HomePage() {
                     <span className="rounded-full bg-accent-tint px-3 py-1 font-mono text-xs font-semibold text-accent">
                       02 · In-Browser OCR
                     </span>
-                    <span className="font-mono text-xs text-ink-muted">OCRia-nano-1</span>
+                    <span className="font-mono text-xs text-ink-muted">Local parser</span>
                   </div>
                   <h3 className="mt-4 text-2xl font-semibold tracking-tight text-ink-primary">
                     Silent local resume parsing
                   </h3>
                   <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">
-                    Upload your PDF once during onboarding. OCRia-nano-1 parses projects, coursework, and technical stack right inside your browser tab—your raw PDF file never leaves your device.
+                    Upload your PDF once during onboarding. Client-side extraction parses projects, coursework, and technical stack right inside your browser tab—your raw PDF file never leaves your device.
                   </p>
                 </div>
                 <div className="mt-6 space-y-2.5 rounded-2xl border border-line bg-inset p-4">
@@ -175,17 +249,21 @@ export default function HomePage() {
                     QR-signed PDF reports & shareable /u/[username]
                   </h3>
                   <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">
-                    Export a crisp white-page report stamped with an HMAC-SHA256 QR verification link, and claim a unique student handle with your avatar, intro, social links, and dynamic OpenGraph share card.
+                    Export a crisp white-page report stamped with an HMAC-SHA256 QR verification link, or invite hiring candidates with co-branded no-sign-in enterprise interview links scheduled in IST.
                   </p>
                 </div>
                 <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-inset p-4">
                   <div>
-                    <p className="font-mono text-xs font-semibold text-accent">domi.app/u/your-handle</p>
-                    <p className="mt-0.5 text-xs text-ink-secondary">Unique conflict-free handle · Verified badge ledger</p>
+                    <p className="font-mono text-xs font-semibold text-accent">/u/your-handle</p>
+                    <p className="mt-0.5 text-xs text-ink-secondary">Verified public profile &amp; enterprise hiring desk</p>
                   </div>
-                  <span className="rounded-lg border border-line bg-surface px-3 py-1.5 font-mono text-xs font-semibold text-ink-primary">
-                    /verify/[code]
-                  </span>
+                  <Link
+                    href="/auth?portal=enterprise"
+                    prefetch
+                    className="rounded-lg border border-line bg-surface px-3 py-1.5 font-mono text-xs font-semibold text-accent hover:border-accent"
+                  >
+                    Enterprise Portal →
+                  </Link>
                 </div>
               </article>
             </Reveal>
@@ -202,7 +280,7 @@ export default function HomePage() {
               </div>
             </div>
           </Reveal>
-          <div className="grid gap-5 md:grid-cols-3">
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {DEEP_DIVE_PAGES.map((item, idx) => (
               <Reveal key={item.href} delay={idx * 0.06}>
                 <Link
@@ -230,6 +308,7 @@ export default function HomePage() {
             ))}
           </div>
         </section>
+        <FaqSection items={HOME_FAQS} />
         <Reveal>
           <section className="fy-hero rounded-[24px] p-7 sm:p-10">
             <div className="relative z-10 flex flex-col justify-between gap-6 md:flex-row md:items-center">
@@ -239,17 +318,17 @@ export default function HomePage() {
                   Walk into your next technical loop sounding sharp, structured, and verified.
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-white/80">
-                  Camera video, speech transcription, and PDF OCR stay on your device. Create an account and run your first mock interview free.
+                  Speech transcription and PDF parsing stay on your device. Create an account and run your first mock interview free.
                 </p>
               </div>
               <div className="flex flex-wrap gap-3">
-                <Link
-                  href={interviewHref}
-                  prefetch
+                <PublicCtaLink
+                  authHref="/interview/setup"
+                  guestHref="/auth"
+                  authLabel="Start an interview"
+                  guestLabel="Create free account"
                   className="inline-flex h-11 items-center justify-center rounded-xl bg-white px-6 text-sm font-semibold text-ink-primary transition-colors hover:bg-inset"
-                >
-                  {user ? "Start an interview" : "Create free account"}
-                </Link>
+                />
                 <Link
                   href="/how-it-works"
                   prefetch

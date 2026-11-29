@@ -20,8 +20,8 @@ const ENTERPRISE_NAV_LINKS = [
 ];
 const PUBLIC_NAV_LINKS = [
   { href: "/how-it-works", label: "How it works" },
+  { href: "/for-enterprise", label: "Enterprise" },
   { href: "/evaluation", label: "Evaluation" },
-  { href: "/auth?portal=enterprise", label: "Enterprise" },
   { href: "/privacy", label: "Privacy" },
 ];
 export function AppShell({ children, fullBleed = false }: { children: ReactNode; fullBleed?: boolean }) {
@@ -87,8 +87,8 @@ export function AppShell({ children, fullBleed = false }: { children: ReactNode;
             className="relative z-10 inline-flex shrink-0 items-center justify-center gap-2 rounded-full border border-line/80 bg-white px-3.5 py-1.5 shadow-sm"
           >
             <Image
-              src="/domi-logo.png"
-              alt="domi"
+              src="/domi-logo.webp"
+              alt="domi — AI interview assistant"
               width={110}
               height={36}
               priority

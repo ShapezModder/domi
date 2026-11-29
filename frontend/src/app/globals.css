@@ -156,6 +156,70 @@ body {
   background-size: 240% 240%;
   animation: fyNavFlow 14s ease-in-out infinite alternate;
 }
+@keyframes domiCubeSpin {
+  0% {
+    transform: rotateX(-20deg) rotateY(0deg);
+  }
+  50% {
+    transform: rotateX(20deg) rotateY(180deg);
+  }
+  100% {
+    transform: rotateX(-20deg) rotateY(360deg);
+  }
+}
+@keyframes domiOrbitSpin {
+  from {
+    transform: rotateX(68deg) rotateZ(0deg);
+  }
+  to {
+    transform: rotateX(68deg) rotateZ(360deg);
+  }
+}
+@keyframes domiCounterOrbit {
+  from {
+    transform: rotateZ(0deg) rotateX(-68deg);
+  }
+  to {
+    transform: rotateZ(-360deg) rotateX(-68deg);
+  }
+}
+@keyframes domiWaveBar {
+  0%,
+  100% {
+    transform: scaleY(0.34);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+.domi-scene-3d {
+  perspective: 1200px;
+}
+.domi-preserve-3d {
+  transform-style: preserve-3d;
+}
+.domi-cube-3d {
+  position: relative;
+  transform-style: preserve-3d;
+  animation: domiCubeSpin 14s linear infinite;
+}
+.domi-cube-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: visible;
+}
+.domi-orbit-ring {
+  transform-style: preserve-3d;
+  animation: domiOrbitSpin 18s linear infinite;
+}
+.domi-orbit-node {
+  transform-style: preserve-3d;
+  animation: domiCounterOrbit 18s linear infinite;
+}
+.domi-wave-bar {
+  transform-origin: center bottom;
+  animation: domiWaveBar 1.25s ease-in-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

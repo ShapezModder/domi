@@ -22,7 +22,9 @@ def _ensure_firebase(settings: Settings) -> bool:
     if not settings.firebase_service_account_json:
         return False
     try:
-        cred_dict = json.loads(settings.firebase_service_account_json)
+        cred_dict = json.loads(settings.firebase_service_account_json.strip(), strict=False)
+        if isinstance(cred_dict.get("private_key"), str):
+            cred_dict["private_key"] = cred_dict["private_key"].replace("\\n", "\n")
         cred = credentials.Certificate(cred_dict)
         firebase_admin.initialize_app(cred)
         _firebase_initialized = True

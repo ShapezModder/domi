@@ -563,8 +563,8 @@ export default function ProfilePage() {
                   </span>
                   <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-white p-1 shadow-sm">
                     <Image
-                      src="/domi-mark.png"
-                      alt="domi"
+                      src="/domi-mark.webp"
+                      alt="domi brand mark"
                       width={24}
                       height={24}
                       className="h-5 w-5 object-contain select-none"

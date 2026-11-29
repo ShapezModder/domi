@@ -8,10 +8,14 @@ app = FastAPI(title=settings.app_name, version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins(),
+    allow_origin_regex=settings.cors_origin_regex(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+@app.get("/")
+async def root_status() -> dict[str, str]:
+    return {"status": "ok", "service": "domi-api", "health": "/api/health"}
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse(status_code=500, content={"detail": str(exc) or "Internal server error"})

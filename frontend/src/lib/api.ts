@@ -21,7 +21,7 @@ import type {
   UserProfile,
   VerifiedReportMeta,
 } from "./types";
-const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
+const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").trim().replace(/\/+$/, "");
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -39,10 +39,31 @@ async function requestJson<T>(
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers,
-  });
+  const method = (init.method || "GET").toUpperCase();
+  const maxAttempts = method === "GET" ? 2 : 1;
+  let response: Response | null = null;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      response = await fetch(`${API_BASE}${path}`, {
+        ...init,
+        headers,
+      });
+      if (response.status >= 502 && response.status <= 504 && attempt + 1 < maxAttempts) {
+        await new Promise((resolve) => setTimeout(resolve, 1400));
+        continue;
+      }
+      break;
+    } catch (err) {
+      if (attempt + 1 < maxAttempts) {
+        await new Promise((resolve) => setTimeout(resolve, 1400));
+        continue;
+      }
+      throw err;
+    }
+  }
+  if (!response) {
+    throw new ApiError("Network error while reaching API", 503);
+  }
   const text = await response.text();
   let data: Record<string, unknown> = {};
   if (text) {

@@ -1,7 +1,7 @@
 "use client";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
-import { IsometricCube3D, OrbitalHalo3D, SpatialTiltFrame } from "./Spatial3DPrimitives";
+import { IsometricCube3D, OrbitalHalo3D, SpatialTiltFrame, useDesktop3D } from "./Spatial3DPrimitives";
 const WORKFLOW_DECK = [
   {
     id: "brand",
@@ -64,6 +64,7 @@ export function Enterprise3DStage() {
   const [activeIdx, setActiveIdx] = useState(0);
   const [paused, setPaused] = useState(false);
   const reduced = useReducedMotion();
+  const desktop3D = useDesktop3D();
   useEffect(() => {
     if (reduced || paused) return;
     const timer = window.setInterval(() => {
@@ -99,28 +100,42 @@ export function Enterprise3DStage() {
           </button>
         ))}
       </div>
-      <SpatialTiltFrame maxTiltX={8} maxTiltY={10} className="py-2">
+      <SpatialTiltFrame maxTiltX={8} maxTiltY={10} className="py-1 sm:py-2">
         <div
-          style={{ transformStyle: "preserve-3d" }}
-          className="relative rounded-[24px] border border-[#2563eb]/20 bg-gradient-to-br from-[#eff6ff] via-white to-[#eaf4ee]/70 p-4 shadow-[0_28px_60px_-24px_rgba(30,58,138,0.28)] sm:p-6"
+          style={desktop3D ? { transformStyle: "preserve-3d" } : undefined}
+          className="relative rounded-[22px] border border-[#2563eb]/20 bg-gradient-to-br from-[#eff6ff] via-white to-[#eaf4ee]/70 p-3.5 shadow-[0_20px_48px_-22px_rgba(30,58,138,0.22)] sm:rounded-[24px] sm:p-6 sm:shadow-[0_28px_60px_-24px_rgba(30,58,138,0.28)]"
         >
+          {desktop3D && (
+            <>
+              <div
+                style={{ transform: "translateZ(-24px) translateY(8px) scale(0.96)" }}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-6 bottom-2 top-8 rounded-2xl border border-[#2563eb]/15 bg-white/60"
+              />
+              <div
+                style={{ transform: "translateZ(-12px) translateY(4px) scale(0.98)" }}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-4 bottom-3 top-5 rounded-2xl border border-line bg-white/80"
+              />
+            </>
+          )}
           <div
-            style={{ transform: "translateZ(-26px) translateY(8px) scale(0.96)" }}
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-6 bottom-2 top-8 rounded-2xl border border-[#2563eb]/15 bg-white/60"
-          />
-          <div
-            style={{ transform: "translateZ(-12px) translateY(4px) scale(0.98)" }}
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-4 bottom-3 top-5 rounded-2xl border border-line bg-white/80"
-          />
-          <div
-            style={{ transform: "translateZ(50px)" }}
+            style={desktop3D ? { transform: "translateZ(28px)" } : undefined}
             className="relative mb-3 flex flex-wrap items-center justify-between gap-3"
           >
-            <OrbitalHalo3D variant="cobalt" tags={["IST Lock", "0-Login", "Webcam Audit"]} />
-            <div className="flex items-center gap-3 rounded-2xl border border-[#2563eb]/25 bg-white/95 px-3 py-2 shadow-md">
-              <IsometricCube3D variant="cobalt" faces={["ORG", "IST", "1-2X", "OCR", "AI", "QR"]} size={38} />
+            {desktop3D ? (
+              <OrbitalHalo3D variant="cobalt" tags={["IST Lock", "0-Login", "Webcam Audit"]} />
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {["IST Lock", "0-Login", "Webcam Audit"].map((chip) => (
+                  <span key={chip} className="rounded-full border border-[#2563eb]/25 bg-white px-2.5 py-1 font-mono text-[10px] font-semibold text-[#1d4ed8]">
+                    {chip}
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="flex items-center gap-3 rounded-2xl border border-[#2563eb]/25 bg-white px-3 py-2 shadow-sm sm:shadow-md">
+              {desktop3D && <IsometricCube3D variant="cobalt" faces={["ORG", "IST", "1-2X", "OCR", "AI", "QR"]} size={38} />}
               <div className="pr-1">
                 <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#1d4ed8]">
                   Enterprise Desk
@@ -129,15 +144,15 @@ export function Enterprise3DStage() {
               </div>
             </div>
           </div>
-          <div style={{ transform: "translateZ(26px)", transformStyle: "preserve-3d" }} className="relative">
+          <div style={desktop3D ? { transform: "translateZ(0px)", transformStyle: "preserve-3d" } : undefined} className="relative">
             <AnimatePresence mode="wait">
               <motion.div
                 key={current.id}
-                initial={reduced ? undefined : { opacity: 0, rotateY: -8, x: 14 }}
-                animate={reduced ? undefined : { opacity: 1, rotateY: 0, x: 0 }}
-                exit={reduced ? undefined : { opacity: 0, rotateY: 8, x: -14 }}
-                transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-                className="rounded-2xl border border-blue-200/80 bg-white/95 p-4 shadow-[0_18px_36px_-18px_rgba(19,26,21,0.22)] sm:p-5"
+                initial={reduced ? undefined : desktop3D ? { opacity: 0, rotateY: -7, x: 10 } : { opacity: 0 }}
+                animate={reduced ? undefined : desktop3D ? { opacity: 1, rotateY: 0, x: 0 } : { opacity: 1 }}
+                exit={reduced ? undefined : desktop3D ? { opacity: 0, rotateY: 7, x: -10 } : { opacity: 0 }}
+                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                className="rounded-2xl border border-blue-200/80 bg-white p-3.5 shadow-[0_12px_28px_-16px_rgba(19,26,21,0.18)] sm:p-5 sm:shadow-[0_18px_36px_-18px_rgba(19,26,21,0.22)]"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
                   <div>
@@ -169,13 +184,13 @@ export function Enterprise3DStage() {
             </AnimatePresence>
           </div>
           <div
-            style={{ transform: "translateZ(60px)" }}
+            style={desktop3D ? { transform: "translateZ(30px)" } : undefined}
             className="relative mt-3 flex flex-wrap items-center justify-between gap-2"
           >
-            <span className="rounded-full border border-emerald-200 bg-white/95 px-3 py-1 font-mono text-[11px] font-semibold text-status-pass shadow-md">
+            <span className="rounded-full border border-emerald-200 bg-white px-3 py-1 font-mono text-[11px] font-semibold text-status-pass shadow-sm">
               Mandatory Candidate Resume OCR
             </span>
-            <span className="rounded-full border border-[#2563eb]/25 bg-white/95 px-3 py-1 font-mono text-[11px] font-semibold text-[#1d4ed8] shadow-md">
+            <span className="rounded-full border border-[#2563eb]/25 bg-white px-3 py-1 font-mono text-[11px] font-semibold text-[#1d4ed8] shadow-sm">
               Print / Verify QR Dossier
             </span>
           </div>

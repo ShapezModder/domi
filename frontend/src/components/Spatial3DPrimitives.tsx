@@ -1,6 +1,18 @@
 "use client";
 import { motion, useMotionValue, useReducedMotion, useSpring } from "motion/react";
-import type { PointerEvent, ReactNode } from "react";
+import { useEffect, useState, type PointerEvent, type ReactNode } from "react";
+export function useDesktop3D(): boolean {
+  const reduced = useReducedMotion();
+  const [desktop3D, setDesktop3D] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px) and (hover: hover) and (pointer: fine)");
+    const sync = () => setDesktop3D(mq.matches && !reduced);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, [reduced]);
+  return desktop3D;
+}
 export function SpatialTiltFrame({
   children,
   className = "",
@@ -12,13 +24,16 @@ export function SpatialTiltFrame({
   maxTiltX?: number;
   maxTiltY?: number;
 }) {
-  const reduced = useReducedMotion();
+  const desktop3D = useDesktop3D();
   const rawX = useMotionValue(0);
   const rawY = useMotionValue(0);
   const rotateX = useSpring(rawX, { stiffness: 190, damping: 22, mass: 0.6 });
   const rotateY = useSpring(rawY, { stiffness: 190, damping: 22, mass: 0.6 });
+  if (!desktop3D) {
+    return <div className={className}>{children}</div>;
+  }
   const handleMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (reduced || e.pointerType !== "mouse") return;
+    if (e.pointerType !== "mouse") return;
     const rect = e.currentTarget.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const nx = (e.clientX - rect.left) / rect.width - 0.5;
@@ -37,7 +52,7 @@ export function SpatialTiltFrame({
       className={`domi-scene-3d select-none ${className}`}
     >
       <motion.div
-        style={reduced ? undefined : { rotateX, rotateY, transformStyle: "preserve-3d" }}
+        style={{ rotateX, rotateY, transformStyle: "preserve-3d" }}
         className="domi-preserve-3d relative w-full transition-shadow duration-300"
       >
         {children}
@@ -48,15 +63,15 @@ export function SpatialTiltFrame({
 const CUBE_PALETTES = {
   emerald: {
     border: "border-[#1d7347]/45",
-    bg: "bg-[#eaf4ee]/90",
+    bg: "bg-[#eaf4ee]",
     text: "text-[#165b38]",
-    back: "bg-[#d2efe0]/85",
+    back: "bg-[#d2efe0]",
   },
   cobalt: {
     border: "border-[#2563eb]/45",
-    bg: "bg-[#eff6ff]/90",
+    bg: "bg-[#eff6ff]",
     text: "text-[#1d4ed8]",
-    back: "bg-[#dbeafe]/85",
+    back: "bg-[#dbeafe]",
   },
 } as const;
 export function IsometricCube3D({
@@ -70,7 +85,7 @@ export function IsometricCube3D({
 }) {
   const palette = CUBE_PALETTES[variant];
   const half = size / 2;
-  const faceClass = `domi-cube-face flex items-center justify-center rounded-lg border font-mono text-[10px] font-bold tracking-tight shadow-sm backdrop-blur-sm ${palette.border} ${palette.bg} ${palette.text}`;
+  const faceClass = `domi-cube-face flex items-center justify-center rounded-lg border font-mono text-[10px] font-bold tracking-tight shadow-sm ${palette.border} ${palette.bg} ${palette.text}`;
   return (
     <div
       aria-hidden="true"
@@ -116,8 +131,8 @@ export function OrbitalHalo3D({
   const borderCol = variant === "cobalt" ? "border-[#2563eb]/25" : "border-[#1d7347]/25";
   const pillCol =
     variant === "cobalt"
-      ? "border-[#2563eb]/30 bg-white/95 text-[#1d4ed8]"
-      : "border-[#1d7347]/30 bg-white/95 text-[#165b38]";
+      ? "border-[#2563eb]/30 bg-white text-[#1d4ed8]"
+      : "border-[#1d7347]/30 bg-white text-[#165b38]";
   return (
     <div aria-hidden="true" className="domi-scene-3d pointer-events-none relative mx-auto h-28 w-48 sm:h-32 sm:w-56">
       <div

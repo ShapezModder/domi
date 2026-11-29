@@ -62,7 +62,7 @@ const PRIVACY_PILLARS = [
   {
     code: "03",
     title: "Verifiable without over-sharing",
-    body: "Recruiters scanning your QR report see verified readiness scores, role calibration, and issue timestamp—never raw audio recordings.",
+    body: "Recruiters scanning your QR report see verified readiness scores, role calibration, and issue timestamp, never raw audio recordings.",
   },
   {
     code: "04",
@@ -97,7 +97,7 @@ export default function PrivacyPage() {
               Your camera stream, voice audio, and PDF resume never leave your device.
             </h1>
             <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-secondary sm:text-lg">
-              Most interview tools ship your webcam video and full PDF to remote servers. domi runs document OCR, speech transcription, and presence checks locally in your browser—only saving the structured results you own.
+              Most interview tools ship your webcam video and full PDF to remote servers. domi runs document parsing, speech transcription, and presence checks locally in your browser, saving only the structured results you own.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <PublicCtaLink

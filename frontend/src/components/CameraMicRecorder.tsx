@@ -194,7 +194,7 @@ export function CameraMicRecorder({
         setTranscript(text);
         await submitPreparedAnswer(text, "voice");
       } else {
-        setErrorMsg("Didn't catch that clearly—listening again.");
+        setErrorMsg("Didn't catch that clearly. Listening again.");
       }
     } catch (err) {
       setTranscribing(false);
@@ -625,11 +625,11 @@ export function CameraMicRecorder({
                 </span>
                 <span>
                   {transcribing
-                    ? "Transcribing voice — please wait"
+                    ? "Transcribing voice. Please wait"
                     : submitting
-                      ? "Sending to model — please wait"
+                      ? "Sending to model. Please wait"
                       : interviewerPhase === "preparing_voice"
-                        ? "Preparing interviewer voice — please wait"
+                        ? "Preparing interviewer voice. Please wait"
                         : interviewerSpeaking
                           ? "Interviewer speaking"
                           : "Finalizing response"}
@@ -673,20 +673,20 @@ export function CameraMicRecorder({
             />
             <span>
               {transcribing
-                ? "Transcribing your voice response — please wait a moment..."
+                ? "Transcribing your voice response. Please wait a moment..."
                 : submitting
-                  ? "Sending your response to the AI model & preparing the next question — please wait..."
+                  ? "Sending your response to the AI model and preparing the next question. Please wait..."
                   : interviewerPhase === "preparing_voice"
-                    ? "Generating interviewer voice — please wait a moment before speaking..."
+                    ? "Generating interviewer voice. Please wait a moment before speaking..."
                     : interviewerSpeaking
-                      ? "Interviewer is asking the question — please listen, your mic opens automatically afterward."
+                      ? "Interviewer is asking the question. Please listen; your mic opens automatically afterward."
                       : finishingSilence
-                        ? "Pause detected — preparing to send your answer..."
+                        ? "Pause detected. Preparing to send your answer..."
                         : recording
-                          ? "Listening to your answer — speak clearly, or click Send answer when finished."
+                          ? "Listening to your answer. Speak clearly, or click Send answer when finished."
                           : micPaused
-                            ? "Microphone paused — click Resume mic when ready."
-                            : "Loading voice recognition — please wait a moment, or switch to Type instead."}
+                            ? "Microphone paused. Click Resume mic when ready."
+                            : "Loading voice recognition. Please wait a moment, or switch to Type instead."}
             </span>
           </div>
         )}

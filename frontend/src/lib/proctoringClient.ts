@@ -672,7 +672,7 @@ export class InterviewProctorTracker {
       if (faceCount === 0) {
         drawLandmarkOverlay(overlayCanvas, video, [], "alert");
         return {
-          ...this.defaultTelemetry("No face visible — sit squarely in front of the camera"),
+          ...this.defaultTelemetry("No face visible: sit squarely in front of the camera"),
           modelReady: true,
           detectedDevices: [...this.lastDevices],
         };
@@ -693,7 +693,7 @@ export class InterviewProctorTracker {
       let status = "Face & eye landmarks locked";
       let aligned = true;
       if (faceCount > 1) {
-        status = `${faceCount} faces detected — only candidate allowed`;
+        status = `${faceCount} faces detected: only candidate allowed`;
         aligned = false;
       } else if (this.lastDevices.length > 0) {
         status = `Remove external device (${this.lastDevices[0]}) from view`;

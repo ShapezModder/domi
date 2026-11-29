@@ -529,7 +529,7 @@ export default function EnterpriseDashboardPage() {
               className="fy-primary h-10 w-full rounded-full px-5 text-xs font-semibold transition-opacity disabled:cursor-not-allowed disabled:opacity-45 sm:text-sm"
             >
               {!unlocked
-                ? "Locked — Add Groq Key to Generate Link"
+                ? "Locked: Add Groq Key to Generate Link"
                 : creating
                   ? "Generating Invite Link..."
                   : "Generate Candidate Interview Link"}
@@ -620,7 +620,7 @@ export default function EnterpriseDashboardPage() {
                     className="rounded-2xl border border-line bg-canvas p-4 transition-colors hover:border-line-strong"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
+                      <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="text-sm font-semibold text-ink-primary">{inv.candidate_name}</h3>
                           <span
@@ -641,7 +641,7 @@ export default function EnterpriseDashboardPage() {
                             </span>
                           )}
                         </div>
-                        <p className="mt-1 text-xs text-ink-secondary">
+                        <p className="mt-1 break-words text-xs text-ink-secondary">
                           {inv.role} · <span className="capitalize">{inv.difficulty}</span> · {inv.total_questions} Qs
                           {inv.candidate_email ? ` · ${inv.candidate_email}` : ""}
                         </p>

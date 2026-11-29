@@ -33,7 +33,7 @@ const DEEP_DIVE_PAGES = [
     href: "/how-it-works",
     tag: "Student Workflow",
     title: "How it works",
-    desc: "Walk through all four stages—from silent local resume parsing and role calibration to Maya’s live 5-phase voice loop.",
+    desc: "Walk through all four stages, from silent local resume parsing and role calibration to Maya’s live 5-phase voice loop.",
     cta: "Explore workflow",
   },
   {
@@ -111,9 +111,9 @@ export default function HomePage() {
       <JsonLd data={softwareSchema} />
       <JsonLd data={organizationSchema} />
       <DomiCrowdHero primaryHref="/auth" />
-      <div className="mx-auto max-w-6xl space-y-20 bg-canvas px-4 py-12 sm:px-6 sm:py-16">
+      <div className="mx-auto max-w-6xl space-y-12 bg-canvas px-4 py-8 sm:space-y-20 sm:px-6 sm:py-16">
         <Reveal>
-          <section aria-label="Platform capabilities" className="grid gap-3 border-y border-line py-6 sm:grid-cols-2 lg:grid-cols-4">
+          <section aria-label="Platform capabilities" className="grid gap-3 border-y border-line py-5 sm:grid-cols-2 sm:py-6 lg:grid-cols-4">
             {PLATFORM_PILLARS.map((item) => (
               <div key={item.metric} className="rounded-2xl bg-inset/80 px-5 py-4">
                 <p className="font-mono text-base font-semibold text-accent">{item.metric}</p>
@@ -122,9 +122,7 @@ export default function HomePage() {
             ))}
           </section>
         </Reveal>
-        <Reveal>
-          <DualTrack3DShowcase />
-        </Reveal>
+        <DualTrack3DShowcase />
         <section className="space-y-8">
           <Reveal>
             <div className="max-w-3xl">
@@ -141,9 +139,9 @@ export default function HomePage() {
             <Reveal className="lg:col-span-7">
               <article className="fy-card flex h-full flex-col justify-between p-6 transition-colors duration-200 hover:border-line-strong sm:p-8">
                 <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="rounded-full bg-accent-tint px-3 py-1 font-mono text-xs font-semibold text-accent">
-                      01 · Live Voice Interviewer
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center whitespace-nowrap rounded-full bg-accent-tint px-3 py-1 font-mono text-xs font-semibold text-accent">
+                      01 · Live Voice
                     </span>
                     <span className="font-mono text-xs text-ink-muted">Adaptive follow-ups</span>
                   </div>
@@ -179,8 +177,8 @@ export default function HomePage() {
             <Reveal delay={0.07} className="lg:col-span-5">
               <article className="fy-card flex h-full flex-col justify-between p-6 transition-colors duration-200 hover:border-line-strong sm:p-8">
                 <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="rounded-full bg-accent-tint px-3 py-1 font-mono text-xs font-semibold text-accent">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center whitespace-nowrap rounded-full bg-accent-tint px-3 py-1 font-mono text-xs font-semibold text-accent">
                       02 · Resume Tailoring
                     </span>
                     <span className="font-mono text-xs text-ink-muted">On-device privacy</span>
@@ -189,7 +187,7 @@ export default function HomePage() {
                     Instant context from your resume
                   </h3>
                   <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">
-                    Upload your PDF once during onboarding. Client-side extraction parses projects, coursework, and technical stack right inside your browser tab—your raw PDF file never leaves your device.
+                    Upload your PDF once during onboarding. Client-side extraction parses projects, coursework, and technical stack right inside your browser tab, so your raw PDF file never leaves your device.
                   </p>
                 </div>
                 <div className="mt-6 space-y-2.5 rounded-2xl border border-line bg-inset p-4">
@@ -212,14 +210,17 @@ export default function HomePage() {
             <Reveal className="lg:col-span-6">
               <article className="fy-card flex h-full flex-col justify-between p-6 transition-colors duration-200 hover:border-line-strong sm:p-8">
                 <div>
-                  <span className="rounded-full bg-accent-tint px-3 py-1 font-mono text-xs font-semibold text-accent">
-                    03 · Six-Signal Rubric & Voice Telemetry
-                  </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center whitespace-nowrap rounded-full bg-accent-tint px-3 py-1 font-mono text-xs font-semibold text-accent">
+                      03 · Six-Signal Rubric
+                    </span>
+                    <span className="font-mono text-xs text-ink-muted">Voice telemetry</span>
+                  </div>
                   <h3 className="mt-4 text-2xl font-semibold tracking-tight text-ink-primary">
                     Objective scoring beyond keyword matching
                   </h3>
                   <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">
-                    Every answer is scored across technical correctness, conceptual depth, clarity, completeness, smoothness (WPM, pauses, fillers), and ethical judgment—with turn-by-turn rewrite guidance.
+                    Every answer is scored across technical correctness, conceptual depth, clarity, completeness, smoothness (WPM, pauses, fillers), and ethical judgment, along with turn-by-turn rewrite guidance.
                   </p>
                 </div>
                 <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
@@ -242,9 +243,12 @@ export default function HomePage() {
             <Reveal delay={0.07} className="lg:col-span-6">
               <article className="fy-card flex h-full flex-col justify-between p-6 transition-colors duration-200 hover:border-line-strong sm:p-8">
                 <div>
-                  <span className="rounded-full bg-accent-tint px-3 py-1 font-mono text-xs font-semibold text-accent">
-                    04 · Verified Credentials & Public Profile
-                  </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center whitespace-nowrap rounded-full bg-accent-tint px-3 py-1 font-mono text-xs font-semibold text-accent">
+                      04 · Verified Reports
+                    </span>
+                    <span className="font-mono text-xs text-ink-muted">Public profile</span>
+                  </div>
                   <h3 className="mt-4 text-2xl font-semibold tracking-tight text-ink-primary">
                     QR-signed PDF reports & shareable /u/[username]
                   </h3>

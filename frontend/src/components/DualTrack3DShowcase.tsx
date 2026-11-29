@@ -3,7 +3,7 @@ import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { PublicCtaLink } from "./PublicCtaLink";
-import { IsometricCube3D, SpatialTiltFrame } from "./Spatial3DPrimitives";
+import { IsometricCube3D, SpatialTiltFrame, useDesktop3D } from "./Spatial3DPrimitives";
 const STUDENT_STAGES = [
   {
     id: "ocr",
@@ -85,6 +85,7 @@ export function DualTrack3DShowcase() {
   const [studentIdx, setStudentIdx] = useState(1);
   const [enterpriseIdx, setEnterpriseIdx] = useState(1);
   const reduced = useReducedMotion();
+  const desktop3D = useDesktop3D();
   const activeStudent = STUDENT_STAGES[studentIdx];
   const activeEnterprise = ENTERPRISE_STAGES[enterpriseIdx];
   return (
@@ -98,7 +99,7 @@ export function DualTrack3DShowcase() {
             id="dual-track-heading"
             className="mt-2 text-3xl font-semibold tracking-tight text-ink-primary sm:text-4xl"
           >
-            Built for students mastering interviews—and teams hiring them.
+            Built for students mastering interviews and teams hiring them.
           </h2>
           <p className="mt-3 text-base leading-relaxed text-ink-secondary">
             Move across either 3D workspace stage below to preview how candidates practice locally and how enterprise recruiters run co-branded, zero-login spoken screens.
@@ -122,14 +123,14 @@ export function DualTrack3DShowcase() {
               </span>
               <span className="font-mono text-xs text-ink-muted">First interview free</span>
             </div>
-            <SpatialTiltFrame className="py-2">
+            <SpatialTiltFrame className="py-1 sm:py-2">
               <div
-                style={{ transformStyle: "preserve-3d" }}
-                className="relative rounded-2xl border border-[#1d7347]/20 bg-gradient-to-br from-[#eaf4ee] via-white to-[#f6f8f7] p-4 shadow-[0_24px_48px_-22px_rgba(22,91,56,0.28)] sm:p-5"
+                style={desktop3D ? { transformStyle: "preserve-3d" } : undefined}
+                className="relative rounded-2xl border border-[#1d7347]/20 bg-gradient-to-br from-[#eaf4ee] via-white to-[#f6f8f7] p-3.5 shadow-[0_18px_40px_-20px_rgba(22,91,56,0.22)] sm:p-5 sm:shadow-[0_24px_48px_-22px_rgba(22,91,56,0.28)]"
               >
                 <div
-                  style={{ transform: "translateZ(48px)" }}
-                  className="mb-4 flex items-center justify-between gap-3"
+                  style={desktop3D ? { transform: "translateZ(28px)" } : undefined}
+                  className="mb-3.5 flex items-center justify-between gap-2.5 sm:mb-4 sm:gap-3"
                 >
                   <div className="flex flex-wrap gap-1.5">
                     {STUDENT_STAGES.map((stage, idx) => (
@@ -140,26 +141,26 @@ export function DualTrack3DShowcase() {
                         className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-semibold transition-all ${
                           idx === studentIdx
                             ? "bg-accent text-white shadow-sm"
-                            : "border border-line bg-white/90 text-ink-secondary hover:border-accent/40 hover:text-ink-primary"
+                            : "border border-line bg-white/95 text-ink-secondary hover:border-accent/40 hover:text-ink-primary"
                         }`}
                       >
                         {stage.label}
                       </button>
                     ))}
                   </div>
-                  <div className="shrink-0">
+                  <div className="hidden shrink-0 sm:block">
                     <IsometricCube3D variant="emerald" faces={["CV", "VOICE", "6X", "QR", "AI", "WPM"]} size={40} />
                   </div>
                 </div>
-                <div style={{ transform: "translateZ(24px)", transformStyle: "preserve-3d" }}>
+                <div style={desktop3D ? { transform: "translateZ(0px)", transformStyle: "preserve-3d" } : undefined}>
                   <AnimatePresence mode="wait">
                     <motion.div
                       key={activeStudent.id}
-                      initial={reduced ? undefined : { opacity: 0, rotateX: 10, y: 10 }}
-                      animate={reduced ? undefined : { opacity: 1, rotateX: 0, y: 0 }}
-                      exit={reduced ? undefined : { opacity: 0, rotateX: -10, y: -10 }}
-                      transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-                      className="rounded-xl border border-line bg-white/95 p-4 shadow-[0_14px_30px_-14px_rgba(19,26,21,0.18)]"
+                      initial={reduced ? undefined : desktop3D ? { opacity: 0, rotateX: 8, y: 8 } : { opacity: 0 }}
+                      animate={reduced ? undefined : desktop3D ? { opacity: 1, rotateX: 0, y: 0 } : { opacity: 1 }}
+                      exit={reduced ? undefined : desktop3D ? { opacity: 0, rotateX: -8, y: -8 } : { opacity: 0 }}
+                      transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                      className="rounded-xl border border-line bg-white p-3.5 shadow-[0_10px_24px_-14px_rgba(19,26,21,0.16)] sm:p-4 sm:shadow-[0_14px_30px_-14px_rgba(19,26,21,0.18)]"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
                         <div>
@@ -198,13 +199,13 @@ export function DualTrack3DShowcase() {
                   </AnimatePresence>
                 </div>
                 <div
-                  style={{ transform: "translateZ(56px)" }}
+                  style={desktop3D ? { transform: "translateZ(30px)" } : undefined}
                   className="mt-3 flex flex-wrap items-center justify-between gap-2"
                 >
-                  <span className="rounded-full border border-[#1d7347]/25 bg-white/95 px-3 py-1 font-mono text-[11px] font-semibold text-accent shadow-md">
+                  <span className="rounded-full border border-[#1d7347]/25 bg-white px-3 py-1 font-mono text-[11px] font-semibold text-accent shadow-sm">
                     Resume-Calibrated &amp; Private
                   </span>
-                  <span className="rounded-full border border-line bg-white/95 px-3 py-1 font-mono text-[11px] font-medium text-ink-secondary shadow-md">
+                  <span className="rounded-full border border-line bg-white px-3 py-1 font-mono text-[11px] font-medium text-ink-secondary shadow-sm">
                     Shareable /u/[username]
                   </span>
                 </div>
@@ -220,7 +221,7 @@ export function DualTrack3DShowcase() {
               <ul className="mt-4 space-y-2 text-sm text-ink-secondary">
                 <li className="flex items-center gap-2.5">
                   <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
-                  <span>First mock interview free—unlimited free practice with a Groq key</span>
+                  <span>First mock interview free, plus unlimited practice with a Groq key</span>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
@@ -258,14 +259,14 @@ export function DualTrack3DShowcase() {
               </span>
               <span className="font-mono text-xs text-ink-muted">No candidate sign-in</span>
             </div>
-            <SpatialTiltFrame className="py-2">
+            <SpatialTiltFrame className="py-1 sm:py-2">
               <div
-                style={{ transformStyle: "preserve-3d" }}
-                className="relative rounded-2xl border border-[#2563eb]/20 bg-gradient-to-br from-[#eff6ff] via-white to-[#f4f7fb] p-4 shadow-[0_24px_48px_-22px_rgba(37,99,235,0.26)] sm:p-5"
+                style={desktop3D ? { transformStyle: "preserve-3d" } : undefined}
+                className="relative rounded-2xl border border-[#2563eb]/20 bg-gradient-to-br from-[#eff6ff] via-white to-[#f4f7fb] p-3.5 shadow-[0_18px_40px_-20px_rgba(37,99,235,0.22)] sm:p-5 sm:shadow-[0_24px_48px_-22px_rgba(37,99,235,0.26)]"
               >
                 <div
-                  style={{ transform: "translateZ(48px)" }}
-                  className="mb-4 flex items-center justify-between gap-3"
+                  style={desktop3D ? { transform: "translateZ(28px)" } : undefined}
+                  className="mb-3.5 flex items-center justify-between gap-2.5 sm:mb-4 sm:gap-3"
                 >
                   <div className="flex flex-wrap gap-1.5">
                     {ENTERPRISE_STAGES.map((stage, idx) => (
@@ -276,26 +277,26 @@ export function DualTrack3DShowcase() {
                         className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-semibold transition-all ${
                           idx === enterpriseIdx
                             ? "bg-[#2563eb] text-white shadow-sm"
-                            : "border border-line bg-white/90 text-ink-secondary hover:border-[#2563eb]/40 hover:text-ink-primary"
+                            : "border border-line bg-white/95 text-ink-secondary hover:border-[#2563eb]/40 hover:text-ink-primary"
                         }`}
                       >
                         {stage.label}
                       </button>
                     ))}
                   </div>
-                  <div className="shrink-0">
+                  <div className="hidden shrink-0 sm:block">
                     <IsometricCube3D variant="cobalt" faces={["IST", "0-IN", "2X", "LOG", "KEY", "QR"]} size={40} />
                   </div>
                 </div>
-                <div style={{ transform: "translateZ(24px)", transformStyle: "preserve-3d" }}>
+                <div style={desktop3D ? { transform: "translateZ(0px)", transformStyle: "preserve-3d" } : undefined}>
                   <AnimatePresence mode="wait">
                     <motion.div
                       key={activeEnterprise.id}
-                      initial={reduced ? undefined : { opacity: 0, rotateX: 10, y: 10 }}
-                      animate={reduced ? undefined : { opacity: 1, rotateX: 0, y: 0 }}
-                      exit={reduced ? undefined : { opacity: 0, rotateX: -10, y: -10 }}
-                      transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-                      className="rounded-xl border border-blue-200/70 bg-white/95 p-4 shadow-[0_14px_30px_-14px_rgba(30,58,138,0.18)]"
+                      initial={reduced ? undefined : desktop3D ? { opacity: 0, rotateX: 8, y: 8 } : { opacity: 0 }}
+                      animate={reduced ? undefined : desktop3D ? { opacity: 1, rotateX: 0, y: 0 } : { opacity: 1 }}
+                      exit={reduced ? undefined : desktop3D ? { opacity: 0, rotateX: -8, y: -8 } : { opacity: 0 }}
+                      transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                      className="rounded-xl border border-blue-200/70 bg-white p-3.5 shadow-[0_10px_24px_-14px_rgba(30,58,138,0.16)] sm:p-4 sm:shadow-[0_14px_30px_-14px_rgba(30,58,138,0.18)]"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
                         <div>
@@ -328,13 +329,13 @@ export function DualTrack3DShowcase() {
                   </AnimatePresence>
                 </div>
                 <div
-                  style={{ transform: "translateZ(56px)" }}
+                  style={desktop3D ? { transform: "translateZ(30px)" } : undefined}
                   className="mt-3 flex flex-wrap items-center justify-between gap-2"
                 >
-                  <span className="rounded-full border border-[#2563eb]/25 bg-white/95 px-3 py-1 font-mono text-[11px] font-semibold text-[#1d4ed8] shadow-md">
+                  <span className="rounded-full border border-[#2563eb]/25 bg-white px-3 py-1 font-mono text-[11px] font-semibold text-[#1d4ed8] shadow-sm">
                     Co-Branded Logo + IST Schedule
                   </span>
-                  <span className="rounded-full border border-line bg-white/95 px-3 py-1 font-mono text-[11px] font-medium text-ink-secondary shadow-md">
+                  <span className="rounded-full border border-line bg-white px-3 py-1 font-mono text-[11px] font-medium text-ink-secondary shadow-sm">
                     Uninterrupted Photo Audit
                   </span>
                 </div>

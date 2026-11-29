@@ -73,7 +73,7 @@ export function IntegrityAuditCard({ integrity }: { integrity?: IntegrityReportS
       {(entries.length > 0 || integrity.status !== "clean") && (
         <div role="note" className="mt-4 rounded-xl border border-amber-300 bg-amber-50/75 p-4 text-xs leading-relaxed text-ink-primary">
           <p className="font-semibold text-amber-900">
-            Unconfirmed Automated Observations — Confirm Manually With Photos
+            Unconfirmed Automated Observations: Confirm Manually With Photos
           </p>
           <p className="mt-1 text-amber-900/85">
             These flags are not confirmed violations. Our browser vision model only marked possible gaze shifts or environment moments of doubt without interrupting the candidate. Inspect the captured snapshots alongside each item to confirm manually.

@@ -100,7 +100,7 @@ export function OnboardingWizard({ profile, getIdToken, onCompleted }: Onboardin
     if (!file) return;
     setError("");
     if (file.size > 5 * 1024 * 1024) {
-      setError("Keep it under 5 MB—your resume shouldn't be a novel.");
+      setError("Keep it under 5 MB; your resume shouldn't be a novel.");
       return;
     }
     setResumeFileName(file.name);
@@ -171,7 +171,7 @@ export function OnboardingWizard({ profile, getIdToken, onCompleted }: Onboardin
     }
     if (step === 2) {
       if (!institution.trim() || !degree.trim()) {
-        setError("College and degree, please—even if you're still surviving finals.");
+        setError("College and degree, please, even if you're still surviving finals.");
         return;
       }
       const yr = Number(graduationYear);
@@ -188,7 +188,7 @@ export function OnboardingWizard({ profile, getIdToken, onCompleted }: Onboardin
   };
   const handleFinish = async (latestUserOverride?: UserProfile) => {
     if (!resumeSaved) {
-      setError("Upload your resume first—no sneaking past the resume step.");
+      setError("Upload your resume first; no sneaking past the resume step.");
       return;
     }
     setError("");
@@ -295,10 +295,10 @@ export function OnboardingWizard({ profile, getIdToken, onCompleted }: Onboardin
                   className="mt-1.5 h-10 w-full rounded-xl border border-line bg-inset px-3 font-mono text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
                 />
                 {usernameStatus === "available" && (
-                  <p className="mt-1 text-xs font-medium text-status-pass">All yours — available</p>
+                  <p className="mt-1 text-xs font-medium text-status-pass">Available</p>
                 )}
                 {usernameStatus === "taken" && (
-                  <p className="mt-1 text-xs font-medium text-status-fail">Already taken — try another</p>
+                  <p className="mt-1 text-xs font-medium text-status-fail">Already taken, try another</p>
                 )}
               </div>
               <div>
@@ -428,7 +428,7 @@ export function OnboardingWizard({ profile, getIdToken, onCompleted }: Onboardin
                   Now let&apos;s load your resume
                 </h1>
                 <p className="mt-0.5 text-xs text-ink-secondary">
-                  We&apos;ll quietly read the fine print on your device—zero judgment on that one hackathon project from freshman year.
+                  We&apos;ll quietly read the fine print on your device, with zero judgment on that one hackathon project from freshman year.
                 </p>
               </div>
               <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-line-strong bg-inset px-4 py-7 text-center transition-colors hover:bg-accent-tint/50">
@@ -440,7 +440,7 @@ export function OnboardingWizard({ profile, getIdToken, onCompleted }: Onboardin
                     : "Drop or choose PDF, image, or TXT resume"}
                 </span>
                 <span className="mt-1 text-xs text-ink-muted">
-                  {resumeSaved ? "Saved securely — ready to continue" : "Max file size 5 MB"}
+                  {resumeSaved ? "Saved securely and ready to continue" : "Max file size 5 MB"}
                 </span>
                 <input
                   type="file"
@@ -565,7 +565,7 @@ export function OnboardingWizard({ profile, getIdToken, onCompleted }: Onboardin
                 disabled={!resumeSaved || resumeBusy}
                 onClick={() => {
                   if (!resumeSaved) {
-                    setError("Upload your resume first—then choose your plan.");
+                    setError("Upload your resume first, then choose your plan.");
                     return;
                   }
                   setError("");

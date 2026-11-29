@@ -64,7 +64,7 @@ const INTERVIEW_SIGNALS: SignalItem[] = [
     tc: "caution",
     signal: "Unmasked PII logs before demo day",
     lab: "Maya · Scenario",
-    line: "Teammate wants to ship anyway — you?",
+    line: "Teammate wants to ship anyway. Your call?",
     rtag: "9.4 / 10",
     rc: "route",
     reply: "Block deploy & scrub logs immediately.",
@@ -132,14 +132,14 @@ const HERO_CSS = `
 .dch .pw.done .ok{transform:scale(1)}
 .dch .tip{position:absolute;z-index:4;left:0;top:0;pointer-events:none;will-change:transform}
 .dch .tip .cen{top:auto;bottom:0}
-.dch .tbox{position:relative;display:flex;align-items:center;gap:8px;height:36px;padding:0 13px 0 7px;border-radius:12px;background:var(--panel);border:1px solid rgba(19,26,21,.08);box-shadow:0 18px 40px -16px rgba(30,40,35,.36),0 2px 6px -2px rgba(30,40,35,.1);font-size:13px;font-weight:600;white-space:nowrap;transform:scale(0);transform-origin:50% 100%}
+.dch .tbox{position:relative;display:flex;align-items:center;gap:8px;height:36px;padding:0 13px 0 7px;border-radius:12px;background:var(--panel);border:1px solid rgba(19,26,21,.08);box-shadow:0 18px 40px -16px rgba(30,40,35,.36),0 2px 6px -2px rgba(30,40,35,.1);font-size:13px;font-weight:600;white-space:nowrap;transform:scale(0);transform-origin:50% 100%;max-width:calc(100vw - 24px)}
 .dch .tbox::after{content:"";position:absolute;left:50%;bottom:-5px;width:9px;height:9px;margin-left:-5px;background:var(--panel);border-right:1px solid rgba(19,26,21,.08);border-bottom:1px solid rgba(19,26,21,.08);transform:rotate(45deg)}
 .dch .tbox.reply{font-weight:500}
-.dch .tg{display:inline-flex;align-items:center;height:22px;padding:0 7px;border-radius:6px;font-size:12px;font-weight:500}
+.dch .tg{display:inline-flex;align-items:center;height:22px;padding:0 7px;border-radius:6px;font-size:12px;font-weight:500;flex-shrink:0}
 .dch .tg.caution{color:#7a5a12;background:#fbf3db}
 .dch .tg.route{color:#1d7347;background:#eaf4ee}
 .dch .tg.plain{color:#4b4a47;background:#f2f4f3}
-@media (max-width:640px){.dch{height:700px}.dch .beacon{top:330px}.dch .compose{top:400px}.dch .crowd{top:420px;height:280px}}
+@media (max-width:640px){.dch{height:max(640px,calc(100svh - 64px))}.dch .hero{padding:18px 14px 0}.dch h1{margin-top:10px;font-size:clamp(30px,8vw,40px)}.dch .lead{margin-top:12px;font-size:14.5px;line-height:1.5;max-width:340px}.dch .ctas{margin-top:16px;gap:8px}.dch .hbtn{height:40px;padding:0 14px;font-size:13px;border-radius:10px}.dch .beacon{top:auto;bottom:296px;width:50px;height:50px;margin-left:-25px}.dch .compose{top:auto;bottom:258px}.dch .crowd{top:auto;bottom:0;height:248px}.dch .tbox{font-size:12px;height:32px;padding:0 10px 0 6px;overflow:hidden;text-overflow:ellipsis}}
 @media (prefers-reduced-motion:reduce){.dch *{animation:none!important;transition:none!important}}
 `;
 interface PeepEntity {
@@ -196,12 +196,29 @@ export function DomiCrowdHero({ primaryHref = "/auth" }: { primaryHref?: string 
     const dpr = Math.min(devicePixelRatio || 1, 2);
     let W = root.clientWidth;
     let H = root.clientHeight;
+    let BY = W <= 640 ? Math.max(300, H - 321) : 385;
+    let TOP = W <= 640 ? Math.max(340, H - 248) : 450;
+    let BH = W <= 640 ? 248 : 330;
+    const beaconEl = root.querySelector(".beacon") as HTMLElement | null;
+    const crowdEl = root.querySelector(".crowd") as HTMLElement | null;
     const size = () => {
       W = root.clientWidth;
       H = root.clientHeight;
       fx.width = W * dpr;
       fx.height = H * dpr;
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (beaconEl) {
+        BY = beaconEl.offsetTop + beaconEl.offsetHeight / 2;
+      } else {
+        BY = W <= 640 ? Math.max(300, H - 321) : 385;
+      }
+      if (crowdEl) {
+        TOP = crowdEl.offsetTop;
+        BH = crowdEl.offsetHeight || (W <= 640 ? 248 : 330);
+      } else {
+        TOP = W <= 640 ? Math.max(340, H - 248) : 450;
+        BH = W <= 640 ? 248 : 330;
+      }
     };
     size();
     const ro = new ResizeObserver(size);
@@ -209,9 +226,6 @@ export function DomiCrowdHero({ primaryHref = "/auth" }: { primaryHref?: string 
     const AC = "29,115,71";
     const COL = `rgb(${AC})`;
     const al = (o: number) => `rgba(${AC},${o})`;
-    const BY = W <= 640 ? 359 : 385;
-    const TOP = W <= 640 ? 420 : 450;
-    const BH = W <= 640 ? 280 : 330;
     const crowd = $(".crowd");
     const P: PeepEntity[] = [];
     crowd.innerHTML = "";
@@ -346,8 +360,8 @@ export function DomiCrowdHero({ primaryHref = "/auth" }: { primaryHref?: string 
           p.px < W * 0.87 &&
           f > W * 0.1 &&
           f < W * 0.9 &&
-          Math.abs(p.px - cx) > 100 &&
-          act.every((a) => Math.abs(a - p.px) > 340)
+          Math.abs(p.px - cx) > (W <= 640 ? 64 : 100) &&
+          act.every((a) => Math.abs(a - p.px) > (W <= 640 ? 200 : 340))
         );
       };
       let c = P.filter(ok);
@@ -532,6 +546,7 @@ export function DomiCrowdHero({ primaryHref = "/auth" }: { primaryHref?: string 
     let mx = 0;
     let tmx = 0;
     const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse" || W <= 640) return;
       tmx = (e.clientX - root.getBoundingClientRect().left) / W - 0.5;
     };
     addEventListener("pointermove", onMove);
@@ -618,7 +633,8 @@ export function DomiCrowdHero({ primaryHref = "/auth" }: { primaryHref?: string 
             }
           }
           s.ly += (lift - s.ly) * Math.min(1, dt * 8);
-          s.tip.style.transform = `translate(${hx.toFixed(1)}px,${(s.ty + s.ly).toFixed(1)}px)`;
+          const tipX = W <= 640 ? Math.max(108, Math.min(W - 108, hx)) : hx;
+          s.tip.style.transform = `translate(${tipX.toFixed(1)}px,${(s.ty + s.ly).toFixed(1)}px)`;
           drawReach(s, a, now, hx, hy);
         }
       }

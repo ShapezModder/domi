@@ -22,7 +22,7 @@ const ENTERPRISE_METRICS = [
   { metric: "0-Login Links", label: "Candidates open /invite/[token] and interview without creating an account" },
   { metric: "IST (UTC+05:30)", label: "Schedule assessment timestamps in IST with an optional pre-start lock" },
   { metric: "1 or 2 Attempts", label: "Strict attempt caps flip completed links into read-only report portals" },
-  { metric: "Org Groq Key", label: "Pay $0 platform fees—sessions run directly on your organization Groq quota" },
+  { metric: "Org Groq Key", label: "Pay $0 platform fees as sessions run directly on your organization Groq quota" },
 ];
 const ENTERPRISE_CAPABILITIES = [
   {
@@ -44,7 +44,7 @@ const ENTERPRISE_CAPABILITIES = [
     summary:
       "Enterprise teams connect a Groq API key inside the console before creating invite links. Every candidate interview executes using your workspace quota, keeping candidate access completely free and sign-in free.",
     bullets: [
-      "Validated before persistence—broken keys are rejected cleanly",
+      "Validated before saving so broken keys are rejected cleanly",
       "Candidates never configure API keys or credit cards",
       "Rotate or update your organization key in one modal",
     ],
@@ -159,7 +159,7 @@ export default function ForEnterprisePage() {
   return (
     <AppShell>
       <JsonLd data={enterpriseSchema} />
-      <div className="space-y-16 pb-6">
+      <div className="space-y-12 pb-6 sm:space-y-16">
         <section className="grid items-center gap-10 pt-2 sm:pt-4 lg:grid-cols-12">
           <div className="space-y-5 lg:col-span-6">
             <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "For Enterprise" }]} />
@@ -211,7 +211,7 @@ export default function ForEnterprisePage() {
                 Enterprise Capabilities
               </p>
               <h2 className="mt-1.5 text-3xl font-semibold tracking-tight text-ink-primary sm:text-4xl">
-                Every control recruiting teams need—without forcing candidate logins.
+                Every control recruiting teams need, without forcing candidate logins.
               </h2>
               <p className="mt-3 text-base leading-relaxed text-ink-secondary">
                 Purpose-built workflows for fast campus hiring drives, technical first-round triage, and auditable candidate assessments.

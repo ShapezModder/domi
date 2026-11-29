@@ -19,10 +19,10 @@ export function Reveal({
   }
   return (
     <motion.div
-      initial={{ opacity: 0, y: 18 }}
+      initial={{ opacity: 0, y: 12 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.14 }}
-      transition={{ duration: 0.45, delay, ease: [0.16, 1, 0.3, 1] }}
+      viewport={{ once: true, amount: "some" }}
+      transition={{ duration: 0.35, delay, ease: [0.16, 1, 0.3, 1] }}
       className={className}
     >
       {children}
@@ -33,17 +33,17 @@ export function SiteFooter() {
   const { user, loading } = useAuth();
   const workspaceHref = (target: string) => (!loading && user ? target : "/auth");
   return (
-    <footer className="mt-20 border-t border-line pt-12 pb-12">
-      <div className="grid items-center gap-10 md:grid-cols-12">
+    <footer className="mt-12 border-t border-line pt-8 pb-10 sm:mt-20 sm:pt-12 sm:pb-12">
+      <div className="grid items-center gap-8 md:grid-cols-12 md:gap-10">
         <div className="md:col-span-4">
           <Link href="/" prefetch className="inline-block" aria-label="domi">
             <Image
               src="/domi-footer.webp"
-              alt="domi — AI Powered Interview Assistant"
-              width={420}
+              alt="Domi - Ai Interviews"
+              width={510}
               height={160}
               unoptimized
-              className="h-auto w-full max-w-[260px] object-contain select-none"
+              className="h-auto w-[148px] object-contain object-left select-none sm:w-[176px] md:w-[210px]"
             />
           </Link>
         </div>

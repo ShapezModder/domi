@@ -32,7 +32,7 @@ const PIPELINE_STEPS = [
     tag: "Calibrate",
     title: "Role, level & focus targeting",
     summary:
-      "Pick your target engineering role, seniority bar, and interview emphasis—from system design and APIs to behavioral ownership and ethical trade-offs.",
+      "Pick your target engineering role, seniority bar, and interview emphasis, from system design and APIs to behavioral ownership and ethical trade-offs.",
     details: [
       "Custom target roles: Frontend, Backend, Full Stack, AI/ML, Systems",
       "Difficulty scales from internship screens to new-grad loops",
@@ -72,7 +72,7 @@ const SESSION_PHASES: SessionPhaseItem[] = [
     phase: "Phase 01",
     name: "Warmup & Rapport",
     duration: "~2 min",
-    prompt: "“I saw you built CampusRide and play chess—what pushed you to build the scheduling engine from scratch?”",
+    prompt: "“I saw you built CampusRide and play chess. What pushed you to build the scheduling engine from scratch?”",
     purpose: "Establishes baseline speaking cadence, confidence, and genuine ownership before technical pressure begins.",
   },
   {

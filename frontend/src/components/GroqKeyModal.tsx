@@ -44,7 +44,7 @@ const GUIDE_STEPS: GuideStep[] = [
     step: 3,
     title: "Sign in using any account",
     description:
-      "Log in or create a free GroqCloud account using Google, GitHub, SSO, or email—no billing info required.",
+      "Log in or create a free GroqCloud account using Google, GitHub, SSO, or email. No billing info required.",
     hint: "Google or GitHub signs you in with one click.",
     image: "/3.webp",
     imageTone: "dark",
@@ -264,33 +264,33 @@ export function GroqKeyModal({
       aria-modal="true"
       aria-labelledby="groq-modal-title"
       onClick={onClose}
-      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto overscroll-contain bg-black/65 p-3 backdrop-blur-xs md:overflow-hidden sm:p-6"
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/65 p-2 backdrop-blur-xs sm:items-center sm:p-6"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`w-full overflow-hidden rounded-[24px] border border-line bg-surface shadow-2xl ${
+        className={`flex max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-[20px] border border-line bg-surface shadow-2xl sm:max-h-[90dvh] sm:rounded-[24px] ${
           view === "setup" ? "max-w-5xl" : "max-w-4xl"
         }`}
       >
         <div
-          className={`flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-white sm:px-6 ${
+          className={`flex shrink-0 items-start justify-between gap-3 px-4 py-3 text-white sm:items-center sm:px-6 sm:py-3.5 ${
             view === "setup"
               ? "bg-gradient-to-r from-[#1d4ed8] via-[#2563eb] to-[#1e40af]"
               : "fy-hero"
           }`}
         >
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-[#1d4ed8]">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-[#1d4ed8] sm:text-[11px]">
                 {view === "setup" ? "100% FREE" : "KEY ACTIVE"}
               </span>
-              <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-medium text-white">
+              <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-medium text-white sm:text-[11px]">
                 {view === "setup"
                   ? `No Credit Card · Step ${activeStep.step} of 8`
                   : "Unlimited Interviews Enabled"}
               </span>
             </div>
-            <h2 id="groq-modal-title" className="mt-1 text-base font-semibold tracking-tight sm:text-lg">
+            <h2 id="groq-modal-title" className="mt-1 text-sm font-semibold tracking-tight sm:text-lg">
               {view === "setup"
                 ? "Unlock Unlimited Interviews with Your Free Groq Key"
                 : "Manage Your Groq API Key & Quota"}
@@ -305,10 +305,11 @@ export function GroqKeyModal({
             ✕
           </button>
         </div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {view === "setup" ? (
-          <div className="p-4 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3.5">
-              <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Setup steps">
+          <div className="p-3.5 sm:p-6">
+            <div className="flex flex-col gap-2.5 border-b border-line pb-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:pb-3.5">
+              <div className="grid w-full grid-cols-8 gap-1 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-1.5" role="tablist" aria-label="Setup steps">
                 {GUIDE_STEPS.map((item, idx) => {
                   const current = idx === stepIdx;
                   const completed = idx < stepIdx;
@@ -320,7 +321,7 @@ export function GroqKeyModal({
                         setError("");
                         setStepIdx(idx);
                       }}
-                      className={`inline-flex h-7 min-w-7 items-center justify-center rounded-full px-2 font-mono text-xs font-semibold transition-colors ${
+                      className={`inline-flex h-7 items-center justify-center rounded-full px-1.5 font-mono text-xs font-semibold transition-colors sm:min-w-7 sm:px-2 ${
                         current
                           ? "bg-[#2563eb] text-white"
                           : completed
@@ -340,13 +341,13 @@ export function GroqKeyModal({
                     setError("");
                     setStepIdx(7);
                   }}
-                  className="text-xs font-semibold text-[#2563eb] hover:underline"
+                  className="self-start text-xs font-semibold text-[#2563eb] hover:underline sm:self-auto"
                 >
                   Already have a key? Jump to Step 8 →
                 </button>
               )}
             </div>
-            <div key={activeStep.step} className="fy-step-in mt-4 grid gap-5 md:grid-cols-12 md:items-stretch">
+            <div key={activeStep.step} className="fy-step-in mt-3.5 grid gap-4 sm:mt-4 sm:gap-5 md:grid-cols-12 md:items-stretch">
               <div className="flex flex-col justify-between gap-4 md:col-span-5">
                 <div className="rounded-2xl border border-line bg-inset/70 p-4 sm:p-5">
                   <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#2563eb]">
@@ -423,7 +424,7 @@ export function GroqKeyModal({
               <div className="flex flex-col justify-center md:col-span-7">
                 {activeStep.image ? (
                   <div
-                    className={`flex h-full min-h-[260px] items-center justify-center overflow-hidden rounded-2xl border border-line p-2 sm:min-h-[330px] ${
+                    className={`flex h-full min-h-[180px] items-center justify-center overflow-hidden rounded-2xl border border-line p-2 sm:min-h-[260px] md:min-h-[330px] ${
                       activeStep.imageTone === "dark" ? "bg-[#0e1015]" : "bg-[#f5f4ef]"
                     }`}
                   >
@@ -433,7 +434,7 @@ export function GroqKeyModal({
                       width={960}
                       height={540}
                       priority
-                      className="max-h-[320px] w-full rounded-xl object-contain"
+                      className="max-h-[210px] w-full rounded-xl object-contain sm:max-h-[280px] md:max-h-[320px]"
                     />
                   </div>
                 ) : (
@@ -493,8 +494,8 @@ export function GroqKeyModal({
             </div>
           </div>
         ) : (
-          <div className="p-5 sm:p-6">
-            <div className="grid gap-5 md:grid-cols-12">
+          <div className="p-3.5 sm:p-6">
+            <div className="grid gap-4 sm:gap-5 md:grid-cols-12">
               <div className="flex flex-col justify-between space-y-4 rounded-2xl border border-line bg-inset/70 p-4 sm:p-5 md:col-span-5">
                 <div>
                   <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
@@ -645,21 +646,21 @@ export function GroqKeyModal({
                         : "Groq TPM remaining"}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-line bg-inset/60 p-3.5">
+                  <div className="min-w-0 rounded-xl border border-line bg-inset/60 p-3.5">
                     <p className="text-xs text-ink-secondary">Total Domi Requests</p>
                     <p className="mt-1 font-mono text-base font-semibold text-ink-primary">
                       {formatNumber(quota.total_requests ?? 0)} calls
                     </p>
-                    <p className="mt-0.5 text-[11px] text-ink-muted">
+                    <p className="mt-0.5 break-all text-[11px] text-ink-muted">
                       {quota.last_model ? quota.last_model : "Ready for interviews"}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-line bg-inset/60 p-3.5">
+                  <div className="min-w-0 rounded-xl border border-line bg-inset/60 p-3.5">
                     <p className="text-xs text-ink-secondary">Domi Tokens Consumed</p>
                     <p className="mt-1 font-mono text-base font-semibold text-ink-primary">
                       {formatNumber(quota.total_tokens ?? 0)} tokens
                     </p>
-                    <p className="mt-0.5 text-[11px] text-ink-muted">
+                    <p className="mt-0.5 break-words text-[11px] text-ink-muted">
                       {formatNumber(quota.total_prompt_tokens ?? 0)} in · {formatNumber(quota.total_completion_tokens ?? 0)} out
                     </p>
                   </div>
@@ -678,6 +679,7 @@ export function GroqKeyModal({
             </div>
           </div>
         )}
+        </div>
       </div>
     </div>,
     document.body

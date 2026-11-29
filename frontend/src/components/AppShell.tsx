@@ -88,7 +88,7 @@ export function AppShell({ children, fullBleed = false }: { children: ReactNode;
           >
             <Image
               src="/domi-logo.webp"
-              alt="domi — AI interview assistant"
+              alt="Domi - Ai Interviews"
               width={110}
               height={36}
               priority

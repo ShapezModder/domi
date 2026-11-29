@@ -111,7 +111,7 @@ export default function EvaluationPage() {
               Scored across engineering substance, spoken delivery, and ethical judgment.
             </h1>
             <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-secondary sm:text-lg">
-              Keyword checklists reward rehearsed buzzwords. domi grades every spoken turn across six transparent signals—combining technical reasoning with acoustic delivery metrics and cryptographic verification.
+              Keyword checklists reward rehearsed buzzwords. domi grades every spoken turn across six transparent signals, combining technical reasoning with acoustic delivery metrics and cryptographic verification.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <PublicCtaLink

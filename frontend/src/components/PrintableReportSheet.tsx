@@ -218,7 +218,7 @@ export function PrintableReportSheet({
             </div>
             {(observationEntries.length > 0 || report.integrity.status !== "clean") && (
               <div className="mt-2 border border-[#d97706] bg-[#fffbeb] p-2 text-[11px] font-medium text-[#92400e]">
-                UNCONFIRMED MODEL FLAGS — MANUAL VERIFICATION REQUIRED: These items are automated model doubts logged silently without pausing the candidate and are not confirmed violations. Review the captured photos on the right to verify manually.
+                UNCONFIRMED MODEL FLAGS (MANUAL VERIFICATION REQUIRED): These items are automated model doubts logged silently without pausing the candidate and are not confirmed violations. Review the captured photos on the right to verify manually.
               </div>
             )}
             <div className="mt-3 grid grid-cols-12 gap-3">
@@ -379,7 +379,7 @@ export function PrintableReportSheet({
                       <span className="font-semibold text-[#141413]">Authenticity & plagiarism:</span>{" "}
                       {turn.evaluation.authenticity.classification.replace("_", " ")} ({turn.evaluation.authenticity.human_likelihood.toFixed(0)}% human · {turn.evaluation.authenticity.plagiarism_score.toFixed(0)}% overlap)
                       {turn.evaluation.authenticity.flagged_reasons.length > 0
-                        ? ` — ${turn.evaluation.authenticity.flagged_reasons[0]}`
+                        ? ` · ${turn.evaluation.authenticity.flagged_reasons[0]}`
                         : ""}
                     </p>
                   )}

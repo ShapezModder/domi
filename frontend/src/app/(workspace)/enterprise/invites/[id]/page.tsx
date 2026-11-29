@@ -127,14 +127,14 @@ export default function EnterpriseInviteDetailPage() {
             )}
           </div>
         </div>
-        <section className="rounded-2xl border border-line bg-surface p-6">
+        <section className="rounded-2xl border border-line bg-surface p-4 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
+            <div className="min-w-0">
               <p className="font-mono text-xs uppercase tracking-wider text-accent">
                 Candidate Assessment Dossier · {invite.role}
               </p>
-              <h1 className="mt-1 text-2xl font-semibold text-ink-primary">{invite.candidate_name}</h1>
-              <p className="mt-1 text-xs text-ink-secondary">
+              <h1 className="mt-1 break-words text-2xl font-semibold text-ink-primary">{invite.candidate_name}</h1>
+              <p className="mt-1 break-words text-xs text-ink-secondary">
                 {invite.candidate_email ? `${invite.candidate_email} · ` : ""}
                 <span className="capitalize">{invite.difficulty}</span> · {invite.total_questions} questions · Allowed attempts: {invite.max_attempts}
               </p>
@@ -142,7 +142,7 @@ export default function EnterpriseInviteDetailPage() {
                 Scheduled IST: {invite.scheduled_at_ist_label}
               </p>
             </div>
-            <div className="rounded-xl border border-line bg-inset/70 px-4 py-3 text-right">
+            <div className="w-full rounded-xl border border-line bg-inset/70 px-4 py-3 text-left sm:w-auto sm:text-right">
               <p className="text-[11px] font-medium text-ink-muted">Attempts Recorded</p>
               <p className="mt-0.5 font-mono text-xl font-semibold text-ink-primary">
                 {invite.attempts_used} / {invite.max_attempts}
@@ -172,11 +172,21 @@ export default function EnterpriseInviteDetailPage() {
           )}
         </section>
         {attempts.length === 0 || !activeAttempt ? (
-          <div className="rounded-2xl border border-dashed border-line bg-surface p-10 text-center">
+          <div className="overflow-hidden rounded-2xl border border-dashed border-line bg-surface p-5 text-center sm:p-10">
             <p className="text-base font-medium text-ink-primary">Candidate has not started yet</p>
             <p className="mt-1 text-xs text-ink-secondary">
-              Share this no-sign-in link with {invite.candidate_name}: <span className="font-mono">{inviteUrl}</span>
+              Share this no-sign-in link with {invite.candidate_name}:
             </p>
+            <div className="mx-auto mt-3 max-w-xl rounded-xl border border-line bg-inset/70 px-3.5 py-2.5 font-mono text-[11px] break-all text-ink-primary select-all">
+              {inviteUrl}
+            </div>
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="mt-3 rounded-full border border-line bg-surface px-4 py-1.5 text-xs font-medium text-ink-primary transition-colors hover:border-accent hover:text-accent"
+            >
+              {copied ? "Invite link copied!" : "Copy Shareable Link"}
+            </button>
           </div>
         ) : (
           <div className="space-y-6">

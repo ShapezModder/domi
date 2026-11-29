@@ -344,7 +344,7 @@ export default function CandidateInvitePage() {
                   Turn {activeQuestionNumber} of {invite.total_questions} · {invite.role}
                 </p>
                 <h1 className="text-lg font-semibold tracking-tight text-ink-primary">
-                  {invite.candidate_name} — Live Interview
+                  {invite.candidate_name} · Live Interview
                 </h1>
               </div>
             </div>
@@ -375,7 +375,7 @@ export default function CandidateInvitePage() {
             <div className="rounded-xl border border-line bg-surface p-8 text-center">
               <p className="text-base font-medium text-ink-primary">Finalizing your interview report</p>
               <p className="mt-1 text-sm text-ink-secondary">
-                Evaluating your responses and preparing your downloadable scorecard — please wait...
+                Evaluating your responses and preparing your downloadable scorecard. Please wait...
               </p>
               {!finishing && (
                 <button
@@ -402,7 +402,7 @@ export default function CandidateInvitePage() {
                   </p>
                 </section>
                 <div className="rounded-xl border border-line bg-inset/60 p-4 text-xs leading-relaxed text-ink-secondary">
-                  Look calmly into the screen while answering. After you finish speaking, transcription and AI evaluation run silently in the background — wait for the status banner before speaking again.
+                  Look calmly into the screen while answering. After you finish speaking, transcription and AI evaluation run silently in the background. Wait for the status banner before speaking again.
                 </div>
               </div>
               <div className="lg:col-span-7">
@@ -562,7 +562,7 @@ export default function CandidateInvitePage() {
                 <div className="rounded-xl border border-line bg-inset/50 p-4">
                   <p className="font-mono text-xs font-semibold text-accent">03 · Hardware check runs first</p>
                   <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                    Clicking Attempt opens an instant camera, facial landmark, microphone, and display check—zero account sign-in needed.
+                    Clicking Attempt opens an instant camera, facial landmark, microphone, and display check with zero account sign-in needed.
                   </p>
                 </div>
                 <div className="rounded-xl border border-line bg-inset/50 p-4">
@@ -598,7 +598,7 @@ export default function CandidateInvitePage() {
                       </div>
                       <p className="mt-0.5 text-[11px] text-ink-secondary">
                         {resumeBusy
-                          ? `Scanning ${resumeFileName} in your browser — please wait...`
+                          ? `Scanning ${resumeFileName} in your browser. Please wait...`
                           : resumeFileName && isSubstantialResume(resumeJson)
                             ? `Ready: ${resumeFileName} (parsed in browser)`
                             : "PDF or TXT required before starting. Parsed locally in your browser."}

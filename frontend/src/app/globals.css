@@ -48,6 +48,7 @@ body {
   border: 1px solid var(--border-default);
   border-radius: 20px;
   box-shadow: var(--fy-shadow);
+  contain: layout style;
 }
 .fy-primary {
   color: #f2f8f4;
@@ -219,6 +220,16 @@ body {
 .domi-wave-bar {
   transform-origin: center bottom;
   animation: domiWaveBar 1.25s ease-in-out infinite;
+}
+@media (max-width: 768px) {
+  .fy-nav-pill {
+    background-color: rgba(244, 250, 246, 0.96);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .fy-nav-pill::before {
+    animation: none;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   *,

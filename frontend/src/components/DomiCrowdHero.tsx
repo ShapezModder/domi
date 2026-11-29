@@ -84,7 +84,7 @@ const HERO_CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400..600;1,8..60,400..600&display=swap');
 .dch{--base:#ffffff;--c1:#b5d98c;--c2:#8cc5a6;--c3:#d2efe0;--c4:#eef7f2;--ac:29,115,71;--route2:#165b38;--tint:#eaf4ee;--rline:#cde7d8;--route:rgb(var(--ac));--panel:#ffffff;--ink:#131a15;--ink2:#3c453f;--muted:#5c6660}
 .dch,.dch *{box-sizing:border-box}
-.dch{position:relative;width:100%;height:780px;overflow:hidden;background:var(--base);color:var(--ink)}
+.dch{position:relative;width:100%;height:780px;overflow:hidden;background:var(--base);color:var(--ink);contain:layout paint}
 .dch .bg{position:absolute;inset:0;overflow:hidden;background:var(--base)}
 .dch .bg i{position:absolute;border-radius:50%;filter:blur(80px);opacity:.16;will-change:transform}
 .dch .b1{left:-14%;top:50%;width:58%;height:84%;background:var(--c1);animation:dch-d1 24s ease-in-out infinite alternate}
@@ -139,6 +139,7 @@ const HERO_CSS = `
 .dch .tg.caution{color:#7a5a12;background:#fbf3db}
 .dch .tg.route{color:#1d7347;background:#eaf4ee}
 .dch .tg.plain{color:#4b4a47;background:#f2f4f3}
+@media (max-width:768px){.dch .bg{background:radial-gradient(78% 54% at 18% 82%,rgba(181,217,140,.22),transparent),radial-gradient(72% 52% at 84% 76%,rgba(140,197,166,.20),transparent),#fff}.dch .bg i{display:none;animation:none;filter:none}.dch .pw img{transition:none}}
 @media (max-width:640px){.dch{height:max(640px,calc(100svh - 64px))}.dch .hero{padding:18px 14px 0}.dch h1{margin-top:10px;font-size:clamp(30px,8vw,40px)}.dch .lead{margin-top:12px;font-size:14.5px;line-height:1.5;max-width:340px}.dch .ctas{margin-top:16px;gap:8px}.dch .hbtn{height:40px;padding:0 14px;font-size:13px;border-radius:10px}.dch .beacon{top:auto;bottom:296px;width:50px;height:50px;margin-left:-25px}.dch .compose{top:auto;bottom:258px}.dch .crowd{top:auto;bottom:0;height:248px}.dch .tbox{font-size:12px;height:32px;padding:0 10px 0 6px;overflow:hidden;text-overflow:ellipsis}}
 @media (prefers-reduced-motion:reduce){.dch *{animation:none!important;transition:none!important}}
 `;
@@ -189,11 +190,12 @@ export function DomiCrowdHero({ primaryHref = "/auth" }: { primaryHref?: string 
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
     const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+    const isMobile = root.clientWidth <= 768 || matchMedia("(hover: none)").matches;
     const fx = $(".fx") as HTMLCanvasElement;
     const rawCtx = fx.getContext("2d");
     if (!rawCtx) return;
     const g: CanvasRenderingContext2D = rawCtx;
-    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const dpr = isMobile ? 1 : Math.min(devicePixelRatio || 1, 2);
     let W = root.clientWidth;
     let H = root.clientHeight;
     let BY = W <= 640 ? Math.max(300, H - 321) : 385;
@@ -230,7 +232,10 @@ export function DomiCrowdHero({ primaryHref = "/auth" }: { primaryHref?: string 
     const P: PeepEntity[] = [];
     crowd.innerHTML = "";
     const fade = (p: PeepEntity) =>
-      `blur(${Math.max(0, (74 - p.t) * 0.045).toFixed(2)}px) contrast(${(0.36 + 0.3 * p.depth).toFixed(2)}) brightness(${(1 / (0.68 + 0.15 * p.depth)).toFixed(2)})`;
+      isMobile
+        ? ""
+        : `blur(${Math.max(0, (74 - p.t) * 0.045).toFixed(2)}px) contrast(${(0.36 + 0.3 * p.depth).toFixed(2)}) brightness(${(1 / (0.68 + 0.15 * p.depth)).toFixed(2)})`;
+    const fadeOpacity = (p: PeepEntity) => (isMobile ? (0.42 + 0.58 * p.depth).toFixed(2) : "1");
     function place(p: PeepEntity, anywhere: boolean) {
       p.t = 31 + rnd() * 54;
       p.depth = (p.t - 31) / 54;
@@ -250,9 +255,11 @@ export function DomiCrowdHero({ primaryHref = "/auth" }: { primaryHref?: string 
       p.el.style.cssText = `top:${p.t.toFixed(2)}%;width:${p.w.toFixed(1)}px;height:${p.h.toFixed(1)}px;z-index:${p.t | 0}`;
       p.img.src = PEEPS[(rnd() * PEEPS.length) | 0];
       p.img.style.filter = fade(p);
+      p.img.style.opacity = fadeOpacity(p);
       p.img.style.transform = `scaleX(${p.dir})`;
     }
-    for (let i = 0; i < 36; i++) {
+    const peepCount = isMobile ? 14 : 36;
+    for (let i = 0; i < peepCount; i++) {
       const el = document.createElement("div");
       el.innerHTML =
         '<div class="pe"><div class="hp"><img alt="Interview candidate portrait" draggable="false" decoding="async"><i class="ok"><svg viewBox="0 0 24 24"><path fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></svg></i></div></div>';
@@ -401,7 +408,7 @@ export function DomiCrowdHero({ primaryHref = "/auth" }: { primaryHref?: string 
       g.globalAlpha = 1;
       g.setLineDash([]);
       g.shadowColor = al(0.55);
-      g.shadowBlur = 16;
+      g.shadowBlur = isMobile ? 0 : 16;
       g.fillStyle = "#fff";
       g.strokeStyle = COL;
       g.lineWidth = 2;
@@ -471,7 +478,7 @@ export function DomiCrowdHero({ primaryHref = "/auth" }: { primaryHref?: string 
         const u = ease((a - 2.9) / 0.85);
         g.save();
         g.shadowColor = al(0.8);
-        g.shadowBlur = 14;
+        g.shadowBlur = isMobile ? 0 : 14;
         for (let i = 0; i < 14; i++) {
           const u1 = u - (0.46 * i) / 14;
           const u0 = u - (0.46 * (i + 1)) / 14;
@@ -530,7 +537,7 @@ export function DomiCrowdHero({ primaryHref = "/auth" }: { primaryHref?: string 
         const q = B(u);
         g.globalAlpha = 1;
         g.shadowColor = al(0.8);
-        g.shadowBlur = 12;
+        g.shadowBlur = isMobile ? 0 : 12;
         g.fillStyle = COL;
         g.beginPath();
         g.arc(q[0], q[1], 6, 0, 6.2832);
@@ -597,7 +604,8 @@ export function DomiCrowdHero({ primaryHref = "/auth" }: { primaryHref?: string 
           s.st = 4;
           p.state = "read";
           p.reached = true;
-          p.img.style.filter = `drop-shadow(0 0 14px ${al(0.6)})`;
+          p.img.style.filter = isMobile ? "" : `drop-shadow(0 0 14px ${al(0.6)})`;
+          p.img.style.opacity = "1";
           hop(p);
         }
         if (s.st < 5 && a >= 4.45) {
@@ -616,7 +624,8 @@ export function DomiCrowdHero({ primaryHref = "/auth" }: { primaryHref?: string 
           p.state = "walk";
           p.el.style.zIndex = String(p.t | 0);
           p.img.style.transform = `scaleX(${p.dir})`;
-          p.img.style.filter = `drop-shadow(0 0 8px ${al(0.45)})`;
+          p.img.style.filter = isMobile ? "" : `drop-shadow(0 0 8px ${al(0.45)})`;
+          p.img.style.opacity = "1";
         }
         if (a >= 7.1) {
           s.p = null;
@@ -648,6 +657,10 @@ export function DomiCrowdHero({ primaryHref = "/auth" }: { primaryHref?: string 
       }
     }
     let raf = 0;
+    let inView = true;
+    let pageVisible = typeof document !== "undefined" ? !document.hidden : true;
+    let io: IntersectionObserver | null = null;
+    let onVis: (() => void) | null = null;
     if (frozen) {
       let i = 0;
       for (; i < 1500; i++) {
@@ -665,29 +678,59 @@ export function DomiCrowdHero({ primaryHref = "/auth" }: { primaryHref?: string 
     } else {
       animate(
         root.querySelectorAll("h1 .w"),
-        { opacity: [0, 1], y: [24, 0], filter: ["blur(8px)", "blur(0px)"] },
-        { duration: 0.85, ease: [0.2, 0.7, 0.2, 1], delay: stagger(0.07) }
+        isMobile ? { opacity: [0, 1], y: [14, 0] } : { opacity: [0, 1], y: [24, 0], filter: ["blur(8px)", "blur(0px)"] },
+        { duration: isMobile ? 0.5 : 0.85, ease: [0.2, 0.7, 0.2, 1], delay: stagger(isMobile ? 0.04 : 0.07) }
       );
       animate(
         root.querySelectorAll(".kick,.lead,.ctas"),
         { opacity: [0, 1], y: [14, 0] },
-        { duration: 0.75, ease: [0.2, 0.7, 0.2, 1], delay: stagger(0.09, { startDelay: 0.2 }) }
+        { duration: isMobile ? 0.45 : 0.75, ease: [0.2, 0.7, 0.2, 1], delay: stagger(0.08, { startDelay: 0.15 }) }
       );
-      animate(btile, { scale: [0, 1] }, { type: "spring", stiffness: 300, damping: 16, delay: 0.5 });
-      animate(crowd, { opacity: [0, 1] }, { duration: 0.8 });
+      animate(btile, { scale: [0, 1] }, { type: "spring", stiffness: 300, damping: 16, delay: 0.4 });
+      animate(crowd, { opacity: [0, 1] }, { duration: 0.6 });
       let last = performance.now();
       let now = 0;
       const loop = (ms: number) => {
+        if (!inView || !pageVisible) {
+          raf = 0;
+          return;
+        }
         const dt = Math.min(0.25, Math.max(0, (ms - last) / 1000));
         last = ms;
         now += dt;
         tick(now, dt, true);
         raf = requestAnimationFrame(loop);
       };
-      loop(last);
+      const syncRun = () => {
+        if (inView && pageVisible && !raf) {
+          last = performance.now();
+          raf = requestAnimationFrame(loop);
+        } else if ((!inView || !pageVisible) && raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      };
+      if (typeof IntersectionObserver !== "undefined") {
+        io = new IntersectionObserver(
+          (entries) => {
+            inView = entries.some((entry) => entry.isIntersecting);
+            syncRun();
+          },
+          { threshold: 0.01 }
+        );
+        io.observe(root);
+      }
+      onVis = () => {
+        pageVisible = !document.hidden;
+        syncRun();
+      };
+      document.addEventListener("visibilitychange", onVis);
+      syncRun();
     }
     return () => {
       cancelAnimationFrame(raf);
+      io?.disconnect();
+      if (onVis) document.removeEventListener("visibilitychange", onVis);
       ro.disconnect();
       removeEventListener("pointermove", onMove);
       S.forEach((s) => s.tip.remove());

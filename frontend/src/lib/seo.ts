@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 export const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL || "https://domi-interview.vercel.app"
+  process.env.NEXT_PUBLIC_SITE_URL || "https://realdomi.cv"
 )
   .trim()
   .replace(/\/+$/, "");

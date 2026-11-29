@@ -4,7 +4,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
     app_name: str = "domi API"
     port: int = 8000
-    allowed_origins: str = "http://localhost:3000"
+    allowed_origins: str = "http://localhost:3000,https://realdomi.cv,https://www.realdomi.cv"
     allowed_origin_regex: str = r"^https://[a-zA-Z0-9-]+\.vercel\.app$"
     groq_api_key: str = ""
     groq_tts_api_key: str = ""

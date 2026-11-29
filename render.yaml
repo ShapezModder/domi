@@ -33,6 +33,6 @@ services:
       - key: REPORT_SIGNING_SECRET
         sync: false
       - key: ALLOWED_ORIGINS
-        sync: false
+        value: https://realdomi.cv,https://www.realdomi.cv
       - key: ALLOWED_ORIGIN_REGEX
         value: ^https://[a-zA-Z0-9-]+\.vercel\.app$

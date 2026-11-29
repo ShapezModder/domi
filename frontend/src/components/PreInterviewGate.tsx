@@ -249,9 +249,9 @@ export function PreInterviewGate({
             </div>
           </div>
           <div className="rounded-2xl border border-line bg-accent-tint/50 p-4 text-xs leading-relaxed text-ink-primary">
-            <p className="font-semibold text-accent">4. Fullscreen &amp; Screen-Focus Monitoring</p>
+            <p className="font-semibold text-accent">4. Fullscreen &amp; Silent Vision Tracking</p>
             <p className="mt-1 text-ink-secondary">
-              The interview stays in fullscreen mode while tracking eye gaze, head orientation, and active windows. Look directly into the screen and avoid external devices, overlays, or switching away. When off-screen focus is detected, an on-screen guidance prompt appears and a camera snapshot is saved to your session review column.
+              The interview runs in fullscreen with live facial landmarks visible on camera while tracking focus silently without on-screen interruptions. If the model detects potential off-screen moments, snapshots are saved quietly to your final report for manual review.
             </p>
           </div>
           {fsError && (

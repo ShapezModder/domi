@@ -65,6 +65,15 @@ class ProfileUpdateRequest(BaseModel):
         if len(cleaned) < 3:
             raise ValueError("Username must be at least 3 alphanumeric characters")
         return cleaned
+class GroqKeyUpdateRequest(BaseModel):
+    api_key: str = Field(min_length=20, max_length=200)
+    @field_validator("api_key")
+    @classmethod
+    def clean_api_key(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned.startswith("gsk_"):
+            raise ValueError("Groq API key must start with gsk_")
+        return cleaned
 class ResumeProject(BaseModel):
     name: str = Field(default="", max_length=120)
     tech: list[str] = Field(default_factory=list, max_length=12)

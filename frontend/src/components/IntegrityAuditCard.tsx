@@ -1,24 +1,26 @@
 "use client";
 import Image from "next/image";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   buildObservationEntries,
   formatCaptureTime,
   sanitizeAuditLine,
   type ObservationEntry,
 } from "@/lib/integrityDisplay";
+import { useScrollLock } from "@/lib/useScrollLock";
 import type { IntegrityReportSummary } from "@/lib/types";
 const STATUS_STYLES: Record<IntegrityReportSummary["status"], { label: string; cls: string }> = {
   clean: {
-    label: "Focused & Authentic",
+    label: "Clear · No Model Doubts",
     cls: "border-emerald-200 bg-emerald-50 text-status-pass",
   },
   attention_needed: {
-    label: "Focus Drift Noted",
+    label: "Unconfirmed Model Doubts · Verify Photos",
     cls: "border-amber-200 bg-amber-50 text-status-warn",
   },
   flagged: {
-    label: "Session Observations Logged",
+    label: "Unconfirmed Model Flags · Manual Review",
     cls: "border-amber-200 bg-amber-50 text-status-warn",
   },
 };
@@ -29,6 +31,7 @@ const AI_CLASS_LABELS: Record<IntegrityReportSummary["ai_response_classification
 };
 export function IntegrityAuditCard({ integrity }: { integrity?: IntegrityReportSummary | null }) {
   const [selectedCapture, setSelectedCapture] = useState<ObservationEntry | null>(null);
+  useScrollLock(Boolean(selectedCapture));
   useEffect(() => {
     if (!selectedCapture) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -38,9 +41,7 @@ export function IntegrityAuditCard({ integrity }: { integrity?: IntegrityReportS
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selectedCapture]);
   if (!integrity) return null;
-  const badge = integrity.caught_cheating
-    ? { label: "Session Paused for Focus Review", cls: "border-amber-200 bg-amber-50 text-status-warn" }
-    : STATUS_STYLES[integrity.status] || STATUS_STYLES.clean;
+  const badge = STATUS_STYLES[integrity.status] || STATUS_STYLES.clean;
   const entries = buildObservationEntries(integrity);
   const hasPhotos = entries.some((entry) => Boolean(entry.imageUrl));
   const cleanFindings = integrity.flagged_findings
@@ -70,12 +71,13 @@ export function IntegrityAuditCard({ integrity }: { integrity?: IntegrityReportS
           </div>
         </div>
       </div>
-      {integrity.caught_cheating && (
-        <div role="status" className="mt-4 rounded-xl border border-amber-300 bg-amber-50/70 p-4 text-xs leading-relaxed text-ink-primary">
-          <p className="font-semibold uppercase tracking-wider text-status-warn">Session Paused During Monitoring</p>
-          <p className="mt-1 text-ink-secondary">
-            {sanitizeAuditLine(integrity.termination_banner || "") ||
-              "Session paused automatically after repeated off-screen focus or environment interruptions."}
+      {(entries.length > 0 || integrity.status !== "clean") && (
+        <div role="note" className="mt-4 rounded-xl border border-amber-300 bg-amber-50/75 p-4 text-xs leading-relaxed text-ink-primary">
+          <p className="font-semibold text-amber-900">
+            Unconfirmed Automated Observations — Confirm Manually With Photos
+          </p>
+          <p className="mt-1 text-amber-900/85">
+            These flags are not confirmed violations. Our browser vision model only marked possible gaze shifts or environment moments of doubt without interrupting the candidate. Inspect the captured snapshots alongside each item to confirm manually.
           </p>
         </div>
       )}
@@ -138,13 +140,20 @@ export function IntegrityAuditCard({ integrity }: { integrity?: IntegrityReportS
         <div className="rounded-xl border border-line bg-canvas p-4 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-              Captured Snapshots &amp; Focus Observations
+              Captured Snapshots &amp; Unconfirmed Model Doubts
             </p>
-            {hasPhotos && (
-              <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 font-mono text-[10px] font-medium text-accent">
-                Stored in Supabase
-              </span>
-            )}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {entries.length > 0 && (
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-mono text-[10px] font-medium text-amber-900">
+                  Not Confirmed · Verify Photo
+                </span>
+              )}
+              {hasPhotos && (
+                <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 font-mono text-[10px] font-medium text-accent">
+                  Stored in Supabase
+                </span>
+              )}
+            </div>
           </div>
           {entries.length === 0 ? (
             <p className="mt-3 text-xs leading-relaxed text-ink-secondary">
@@ -196,47 +205,51 @@ export function IntegrityAuditCard({ integrity }: { integrity?: IntegrityReportS
           )}
         </div>
       </div>
-      {selectedCapture && selectedCapture.imageUrl && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Captured session snapshot"
-          onClick={() => setSelectedCapture(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-        >
+      {selectedCapture &&
+        selectedCapture.imageUrl &&
+        typeof document !== "undefined" &&
+        createPortal(
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl overflow-hidden rounded-2xl border border-line bg-surface p-4 shadow-xl"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Captured session snapshot"
+            onClick={() => setSelectedCapture(null)}
+            className="fixed inset-0 z-[100] flex items-center justify-center overflow-hidden overscroll-contain bg-black/70 p-4 backdrop-blur-xs"
           >
-            <div className="flex items-center justify-between gap-3 border-b border-line pb-3">
-              <div>
-                <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-accent">
-                  Question {selectedCapture.turnIndex + 1} · {selectedCapture.eventLabel}
-                </p>
-                <p className="mt-0.5 text-xs text-ink-secondary">{selectedCapture.detail}</p>
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-xl overflow-hidden rounded-[24px] border border-line bg-surface p-4 shadow-2xl"
+            >
+              <div className="flex items-center justify-between gap-3 border-b border-line pb-3">
+                <div>
+                  <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-accent">
+                    Question {selectedCapture.turnIndex + 1} · {selectedCapture.eventLabel}
+                  </p>
+                  <p className="mt-0.5 text-xs text-ink-secondary">{selectedCapture.detail}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedCapture(null)}
+                  aria-label="Close snapshot preview"
+                  className="rounded-full border border-line bg-inset px-3.5 py-1.5 text-xs font-medium text-ink-primary hover:bg-surface"
+                >
+                  Close
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedCapture(null)}
-                aria-label="Close snapshot preview"
-                className="rounded-lg border border-line bg-inset px-3 py-1.5 text-xs font-medium text-ink-primary hover:bg-surface"
-              >
-                Close
-              </button>
+              <div className="mt-3 overflow-hidden rounded-2xl border border-line bg-inset">
+                <Image
+                  src={selectedCapture.imageUrl}
+                  alt={selectedCapture.detail}
+                  width={640}
+                  height={360}
+                  unoptimized
+                  className="h-auto w-full object-contain"
+                />
+              </div>
             </div>
-            <div className="mt-3 overflow-hidden rounded-xl border border-line bg-inset">
-              <Image
-                src={selectedCapture.imageUrl}
-                alt={selectedCapture.detail}
-                width={640}
-                height={360}
-                unoptimized
-                className="h-auto w-full object-contain"
-              />
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </section>
   );
 }

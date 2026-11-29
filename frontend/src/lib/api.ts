@@ -2,6 +2,7 @@ import type {
   DifficultyLevel,
   EvaluationResult,
   FinalReport,
+  GroqQuotaInfo,
   InterviewDetailResponse,
   InterviewMode,
   InterviewSession,
@@ -104,6 +105,36 @@ export async function updateProfile(
   return requestJson("/api/profile", token, {
     method: "PUT",
     body: JSON.stringify(payload),
+  });
+}
+export async function saveGroqKey(
+  token: string,
+  apiKey: string
+): Promise<{ user: UserProfile }> {
+  return requestJson("/api/profile/groq-key", token, {
+    method: "PUT",
+    body: JSON.stringify({ api_key: apiKey }),
+  });
+}
+export async function revealGroqKey(
+  token: string
+): Promise<{ api_key: string; preview: string; groq_quota: GroqQuotaInfo }> {
+  return requestJson("/api/profile/groq-key/reveal", token, {
+    method: "GET",
+  });
+}
+export async function refreshGroqQuota(
+  token: string
+): Promise<{ user: UserProfile }> {
+  return requestJson("/api/profile/groq-key/refresh-quota", token, {
+    method: "POST",
+  });
+}
+export async function deleteGroqKey(
+  token: string
+): Promise<{ user: UserProfile }> {
+  return requestJson("/api/profile/groq-key", token, {
+    method: "DELETE",
   });
 }
 export async function normalizeResume(

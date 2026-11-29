@@ -1,9 +1,14 @@
+from datetime import datetime, timezone
 from typing import Any
 import re
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from app.core.config import Settings, get_settings
 from app.core.database import BaseStore, get_store
+from app.core.key_vault import decrypt_api_key, encrypt_api_key, mask_api_key
 from app.core.security import AuthenticatedUser, get_current_user
-from app.schemas.models import ProfileUpdateRequest
+from app.schemas.models import GroqKeyUpdateRequest, ProfileUpdateRequest
+from app.services.groq_service import GroqService, get_groq_service, merge_groq_quota
+from app.services.user_groq import get_user_interview_counts, sanitize_user_for_response
 router = APIRouter(prefix="/api/profile", tags=["profile"])
 @router.get("/username-available")
 async def check_username_available(
@@ -55,8 +60,9 @@ async def get_profile(
         full_name=auth_user.name,
     )
     latest_resume = store.get_latest_resume_profile(user["id"])
+    completed_count, _ = get_user_interview_counts(store, user["id"])
     return {
-        "user": user,
+        "user": sanitize_user_for_response(user, completed_count=completed_count),
         "latest_resume": latest_resume,
     }
 @router.put("")
@@ -101,4 +107,106 @@ async def update_profile(
                 detail="This username is already taken. Please choose another.",
             )
         raise
-    return {"user": updated}
+    completed_count, _ = get_user_interview_counts(store, user["id"])
+    return {"user": sanitize_user_for_response(updated, completed_count=completed_count)}
+@router.put("/groq-key")
+async def save_groq_key(
+    body: GroqKeyUpdateRequest,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    store: BaseStore = Depends(get_store),
+    groq: GroqService = Depends(get_groq_service),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    user = store.get_or_create_user(
+        firebase_uid=auth_user.firebase_uid,
+        email=auth_user.email,
+        full_name=auth_user.name,
+    )
+    live_meta = await groq.validate_user_key(body.api_key)
+    encrypted = encrypt_api_key(body.api_key, settings.signing_key())
+    preview = mask_api_key(body.api_key)
+    quota = merge_groq_quota(None, live_meta, reset_counters=True)
+    now_iso = datetime.now(timezone.utc).isoformat()
+    try:
+        updated = store.update_user_profile(
+            user["id"],
+            {
+                "groq_api_key_encrypted": encrypted,
+                "groq_api_key_preview": preview,
+                "groq_key_added_at": now_iso,
+                "groq_quota": quota,
+            },
+        )
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database schema missing Groq key columns. Run migration 007_user_groq_keys.sql in Supabase first.",
+        )
+    completed_count, _ = get_user_interview_counts(store, user["id"])
+    return {"user": sanitize_user_for_response(updated, completed_count=completed_count)}
+@router.get("/groq-key/reveal")
+async def reveal_groq_key(
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    store: BaseStore = Depends(get_store),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    user = store.get_or_create_user(
+        firebase_uid=auth_user.firebase_uid,
+        email=auth_user.email,
+        full_name=auth_user.name,
+    )
+    encrypted = str(user.get("groq_api_key_encrypted") or "").strip()
+    if not encrypted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No Groq key saved for this account.")
+    plain = decrypt_api_key(encrypted, settings.signing_key())
+    if not plain:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Saved key could not be unlocked. Please re-enter it.")
+    return {
+        "api_key": plain,
+        "preview": str(user.get("groq_api_key_preview") or user.get("groq_key_preview") or mask_api_key(plain)),
+        "groq_quota": dict(user.get("groq_quota") or {}),
+    }
+@router.post("/groq-key/refresh-quota")
+async def refresh_groq_quota(
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    store: BaseStore = Depends(get_store),
+    groq: GroqService = Depends(get_groq_service),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    user = store.get_or_create_user(
+        firebase_uid=auth_user.firebase_uid,
+        email=auth_user.email,
+        full_name=auth_user.name,
+    )
+    encrypted = str(user.get("groq_api_key_encrypted") or "").strip()
+    if not encrypted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No Groq key saved for this account.")
+    plain = decrypt_api_key(encrypted, settings.signing_key())
+    if not plain:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Saved key is invalid. Please update it.")
+    meta = await groq.probe_user_quota(plain)
+    quota = merge_groq_quota(user.get("groq_quota"), meta)
+    updated = store.update_user_profile(user["id"], {"groq_quota": quota})
+    completed_count, _ = get_user_interview_counts(store, user["id"])
+    return {"user": sanitize_user_for_response(updated, completed_count=completed_count)}
+@router.delete("/groq-key")
+async def delete_groq_key(
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    store: BaseStore = Depends(get_store),
+) -> dict[str, Any]:
+    user = store.get_or_create_user(
+        firebase_uid=auth_user.firebase_uid,
+        email=auth_user.email,
+        full_name=auth_user.name,
+    )
+    updated = store.update_user_profile(
+        user["id"],
+        {
+            "groq_api_key_encrypted": "",
+            "groq_api_key_preview": "",
+            "groq_key_added_at": None,
+            "groq_quota": {},
+        },
+    )
+    completed_count, _ = get_user_interview_counts(store, user["id"])
+    return {"user": sanitize_user_for_response(updated, completed_count=completed_count)}

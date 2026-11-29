@@ -3,6 +3,7 @@ import uuid
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Any, Optional
+from fastapi import HTTPException
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -169,6 +170,35 @@ class FakeGroqService(GroqService):
         super().__init__(api_key="test-key")
         self.responses = list(responses or [])
         self.calls: list[list[dict[str, str]]] = []
+        self.used_api_keys: list[str] = []
+        self.validated_keys: list[str] = []
+    def for_api_key(self, api_key: str) -> "FakeGroqService":
+        self.used_api_keys.append(api_key)
+        return self
+    async def validate_user_key(self, api_key: str) -> dict[str, Any]:
+        cleaned = api_key.strip()
+        self.validated_keys.append(cleaned)
+        if "invalid" in cleaned.lower():
+            raise HTTPException(status_code=400, detail="Groq rejected this API key.")
+        return {
+            "requests_limit": 14400,
+            "requests_remaining": 14399,
+            "tokens_limit": 6000,
+            "tokens_remaining": 5990,
+            "model": "llama-3.1-8b-instant",
+        }
+    async def probe_user_quota(self, api_key: str) -> dict[str, Any]:
+        return {
+            "requests_limit": 14400,
+            "requests_remaining": 14390,
+            "tokens_limit": 6000,
+            "tokens_remaining": 5950,
+            "prompt_tokens": 5,
+            "completion_tokens": 1,
+            "total_tokens": 6,
+            "model": "llama-3.1-8b-instant",
+            "count_request": True,
+        }
     async def complete_json(
         self,
         messages: list[dict[str, str]],
@@ -176,6 +206,17 @@ class FakeGroqService(GroqService):
         max_tokens: int = 1200,
     ) -> dict[str, Any]:
         self.calls.append(messages)
+        self.last_usage_meta = {
+            "prompt_tokens": 120,
+            "completion_tokens": 60,
+            "total_tokens": 180,
+            "requests_limit": 14400,
+            "requests_remaining": 14398,
+            "tokens_limit": 6000,
+            "tokens_remaining": 5820,
+            "model": self.primary_model,
+            "count_request": True,
+        }
         if self.responses:
             return self.responses.pop(0)
         return {}
@@ -774,7 +815,7 @@ def test_t14_proctoring_openface_telemetry_ai_and_plagiarism(test_env):
     assert pub_res.status_code == 200
     assert pub_res.json()["report"]["integrity"]["device_detections"] >= 1
     assert len(pub_res.json()["turns"]) >= 1
-def test_t15_fullscreen_exit_and_six_strikes_auto_pauses_session(test_env):
+def test_t15_uninterrupted_session_logs_unconfirmed_flags_and_allows_completion(test_env):
     client, _, fake_groq, _ = test_env
     fake_groq.responses = [
         {
@@ -782,7 +823,31 @@ def test_t15_fullscreen_exit_and_six_strikes_auto_pauses_session(test_env):
             "difficulty": "intermediate",
             "focus_topic": "System Design",
             "question_text": "Tell me about the architecture of your most challenging project.",
-        }
+        },
+        {
+            "evaluation": {
+                "scores": {
+                    "technical_correctness": 8.0,
+                    "conceptual_understanding": 8.0,
+                    "clarity_of_explanation": 8.0,
+                    "completeness": 8.0,
+                    "smoothness_and_confidence": 8.0,
+                },
+                "strengths": ["Clear architecture breakdown"],
+                "areas_of_improvement": ["Add latency numbers"],
+                "delivery_feedback": "Steady explanation.",
+                "improved_sample_answer": "We partitioned services cleanly around read/write paths.",
+            },
+            "next_question": None,
+        },
+        {
+            "executive_summary": "Candidate completed all questions with solid architectural reasoning.",
+            "top_strengths": ["Clear architecture breakdown"],
+            "priority_gaps": ["Add concrete latency metrics"],
+            "communication_and_confidence_summary": "Confident and structured.",
+            "ethical_readiness_summary": "Strong ownership shown.",
+            "preparation_recommendations": ["Share latency benchmarks early."],
+        },
     ]
     created = client.post(
         "/api/interviews",
@@ -816,21 +881,22 @@ def test_t15_fullscreen_exit_and_six_strikes_auto_pauses_session(test_env):
         },
     )
     assert proctor_res.status_code == 200
-    assert proctor_res.json()["proctoring_summary"]["caught_cheating"] is True
-    blocked_turn = client.post(
+    assert proctor_res.json()["proctoring_summary"]["caught_cheating"] is False
+    allowed_turn = client.post(
         f"/api/interviews/{interview_id}/turns",
-        json={"answer_transcript": "This turn should be rejected because session was paused.", "speech_metrics": sample_speech_metrics()},
+        json={"answer_transcript": "We split ingestion and query services behind a message broker to scale cleanly.", "speech_metrics": sample_speech_metrics()},
     )
-    assert blocked_turn.status_code == 403
+    assert allowed_turn.status_code == 200
     comp_res = client.post(f"/api/interviews/{interview_id}/complete")
     assert comp_res.status_code == 200
     report = comp_res.json()["final_report"]
-    assert "FOCUS & ENVIRONMENT NOTICE" in report["executive_summary"]
+    assert "SESSION PAUSED" not in report["executive_summary"]
     assert "cheating" not in report["executive_summary"].lower()
-    assert "cheating" not in (report["integrity"]["termination_banner"] or "").lower()
-    assert report["integrity"]["caught_cheating"] is True
+    assert report["integrity"]["caught_cheating"] is False
+    assert report["integrity"]["termination_banner"] is None
     assert report["integrity"]["fullscreen_exits"] == 1
     assert report["integrity"]["overlay_events"] == 1
+    assert any("unconfirmed" in item.lower() for item in report["integrity"]["flagged_findings"])
 def test_t16_intrusion_snapshot_capture_stored_in_supabase_and_report_column(test_env):
     client, store, fake_groq, _ = test_env
     fake_groq.responses = [
@@ -1029,3 +1095,125 @@ def test_t17_webp_snapshot_budget_caps_at_12_and_evicts_low_priority_captures(te
     report_captures = comp.json()["final_report"]["integrity"]["captures"]
     assert len(report_captures) == 12
     assert any(c["event_type"] == "device_detected" for c in report_captures)
+def test_t18_first_free_interview_gate_then_user_groq_key_and_quota(test_env):
+    client, _, fake_groq, _ = test_env
+    fake_groq.responses = [
+        {"pillar": "resume", "difficulty": "beginner", "focus_topic": "Intro", "question_text": "Tell me about your favorite web project."},
+        {
+            "evaluation": {
+                "scores": {"technical_correctness": 8, "conceptual_understanding": 8, "clarity_of_explanation": 8, "completeness": 8, "smoothness_and_confidence": 8},
+                "strengths": ["Clear structure"],
+                "areas_of_improvement": ["Add metrics"],
+                "delivery_feedback": "Confident.",
+                "improved_sample_answer": "I built a FastAPI and React app with caching.",
+            },
+            "next_question": None,
+        },
+        {
+            "executive_summary": "Strong first free session.",
+            "top_strengths": ["Clear communication"],
+            "priority_gaps": ["Deeper edge cases"],
+            "communication_and_confidence_summary": "Steady pacing.",
+            "ethical_readiness_summary": "Accountable.",
+            "preparation_recommendations": ["Practice system design.", "Quantify metrics."],
+        },
+        {"pillar": "domain", "difficulty": "intermediate", "focus_topic": "Caching", "question_text": "How does stale-while-revalidate work?"},
+        {
+            "evaluation": {
+                "scores": {"technical_correctness": 8.5, "conceptual_understanding": 8.5, "clarity_of_explanation": 8.0, "completeness": 8.0, "smoothness_and_confidence": 8.5},
+                "strengths": ["Accurate HTTP cache semantics"],
+                "areas_of_improvement": ["Cover CDN invalidation"],
+                "delivery_feedback": "Crisp.",
+                "improved_sample_answer": "Serve cached response while revalidating asynchronously.",
+            },
+            "next_question": None,
+        },
+        {
+            "executive_summary": "Unlocked unlimited session with user Groq key.",
+            "top_strengths": ["Strong caching depth"],
+            "priority_gaps": ["CDN edge eviction"],
+            "communication_and_confidence_summary": "Clear.",
+            "ethical_readiness_summary": "Solid.",
+            "preparation_recommendations": ["Review CDN invalidation.", "Summarize trade-offs first."],
+        },
+    ]
+    first = client.post("/api/interviews", json={"role": "Frontend Developer", "difficulty": "beginner", "total_questions": 3})
+    assert first.status_code == 201
+    iid1 = first.json()["interview"]["id"]
+    dup = client.post("/api/interviews", json={"role": "Frontend Developer", "difficulty": "beginner", "total_questions": 3})
+    assert dup.status_code == 402
+    client.post(f"/api/interviews/{iid1}/turns", json={"answer_transcript": "I built an analytics dashboard with Next.js and FastAPI caching.", "speech_metrics": sample_speech_metrics()})
+    done1 = client.post(f"/api/interviews/{iid1}/complete")
+    assert done1.status_code == 200
+    prof_before = client.get("/api/profile").json()["user"]
+    assert prof_before["free_interview_used"] is True
+    assert prof_before["has_groq_key"] is False
+    blocked = client.post("/api/interviews", json={"role": "Frontend Developer", "difficulty": "intermediate", "total_questions": 3})
+    assert blocked.status_code == 402
+    user_key = "gsk_DomiStudentTestKey9876543210ABC"
+    saved_key = client.put("/api/profile/groq-key", json={"api_key": user_key})
+    assert saved_key.status_code == 200
+    saved_user = saved_key.json()["user"]
+    assert saved_user["has_groq_key"] is True
+    assert "groq_api_key_encrypted" not in saved_user
+    assert saved_user["groq_key_preview"].startswith("gsk_Domi")
+    assert saved_user["groq_quota"]["requests_limit"] == 14400
+    revealed = client.get("/api/profile/groq-key/reveal")
+    assert revealed.status_code == 200
+    assert revealed.json()["api_key"] == user_key
+    second = client.post("/api/interviews", json={"role": "Frontend Developer", "difficulty": "intermediate", "total_questions": 3})
+    assert second.status_code == 201
+    iid2 = second.json()["interview"]["id"]
+    t2 = client.post(f"/api/interviews/{iid2}/turns", json={"answer_transcript": "Stale-while-revalidate returns cached content fast and refreshes in the background.", "speech_metrics": sample_speech_metrics()})
+    assert t2.status_code == 200
+    done2 = client.post(f"/api/interviews/{iid2}/complete")
+    assert done2.status_code == 200
+    assert fake_groq.used_api_keys == [user_key, user_key, user_key]
+    refreshed = client.post("/api/profile/groq-key/refresh-quota")
+    assert refreshed.status_code == 200
+    quota = refreshed.json()["user"]["groq_quota"]
+    assert quota["total_requests"] >= 4
+    assert quota["total_tokens"] > 500
+    assert quota["requests_remaining"] == 14390
+    removed = client.delete("/api/profile/groq-key")
+    assert removed.status_code == 200
+    assert removed.json()["user"]["has_groq_key"] is False
+    blocked_again = client.post("/api/interviews", json={"role": "Frontend Developer", "difficulty": "intermediate", "total_questions": 3})
+    assert blocked_again.status_code == 402
+def test_t19_invalid_groq_key_rejected_and_not_persisted(test_env):
+    client, store, _, _ = test_env
+    bad_fmt = client.put("/api/profile/groq-key", json={"api_key": "not_a_groq_key_at_all_12345"})
+    assert bad_fmt.status_code == 422
+    rejected = client.put("/api/profile/groq-key", json={"api_key": "gsk_invalid_test_key_should_fail_400"})
+    assert rejected.status_code == 400
+    prof = client.get("/api/profile").json()["user"]
+    assert prof["has_groq_key"] is False
+    assert all(not u.get("groq_api_key_encrypted") for u in store.users.values())
+@pytest.mark.asyncio
+async def test_t20_groq_with_raw_response_async_parse_extracts_headers_and_usage():
+    class FakeRawResp:
+        headers = {
+            "x-ratelimit-limit-requests": "14400",
+            "x-ratelimit-remaining-requests": "14397",
+            "x-ratelimit-limit-tokens": "6000",
+            "x-ratelimit-remaining-tokens": "5700",
+        }
+        async def parse(self):
+            msg = SimpleNamespace(content='{"pillar":"resume","difficulty":"beginner","focus_topic":"Intro","question_text":"Tell me about your favorite project."}')
+            choice = SimpleNamespace(message=msg)
+            usage = SimpleNamespace(prompt_tokens=110, completion_tokens=45, total_tokens=155)
+            return SimpleNamespace(choices=[choice], usage=usage)
+    class FakeWithRaw:
+        async def create(self, **kwargs):
+            return FakeRawResp()
+    class FakeCompletions:
+        with_raw_response = FakeWithRaw()
+        async def create(self, **kwargs):
+            raise AssertionError("Expected with_raw_response path to run")
+    fake_client = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions()))
+    service = GroqService(api_key="dummy", client=fake_client)
+    res = await service.complete_json([{"role": "user", "content": "hi"}])
+    assert res["pillar"] == "resume"
+    assert service.last_usage_meta is not None
+    assert service.last_usage_meta["total_tokens"] == 155
+    assert service.last_usage_meta["requests_remaining"] == 14397

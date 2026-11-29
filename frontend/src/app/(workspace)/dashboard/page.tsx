@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
+import { GroqKeyModal } from "@/components/GroqKeyModal";
 import { OnboardingWizard } from "@/components/OnboardingWizard";
 import { DashboardSkeleton } from "@/components/PageSkeleton";
 import { fetchProfile, listInterviews, pingHealth } from "@/lib/api";
@@ -9,6 +10,7 @@ import { getCachedInterviews, getCachedProfile, setCachedInterviews, setCachedPr
 import type { InterviewSession, UserProfile } from "@/lib/types";
 type StatusFilter = "all" | "completed" | "in_progress";
 const DAY_LABELS = ["S", "M", "T", "W", "T", "F", "S"];
+const UNLOCK_TAGLINES = ["100% Free", "No Credit Card", "Free Forever"];
 export default function DashboardPage() {
   const { user, getIdToken } = useAuth();
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -16,11 +18,20 @@ export default function DashboardPage() {
   const [interviews, setInterviews] = useState<InterviewSession[]>([]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [groqModalOpen, setGroqModalOpen] = useState(false);
+  const [promoIndex, setPromoIndex] = useState(0);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
     pingHealth();
   }, []);
+  useEffect(() => {
+    if (profile?.has_groq_key) return;
+    const timer = window.setInterval(() => {
+      setPromoIndex((prev) => (prev + 1) % UNLOCK_TAGLINES.length);
+    }, 2200);
+    return () => window.clearInterval(timer);
+  }, [profile?.has_groq_key]);
   useEffect(() => {
     if (!user) return;
     let active = true;
@@ -131,6 +142,41 @@ export default function DashboardPage() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
+              {profile?.has_groq_key ? (
+                <button
+                  type="button"
+                  onClick={() => setGroqModalOpen(true)}
+                  className="inline-flex h-10 items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-4 text-xs font-semibold text-[#1d4ed8] transition-colors hover:bg-blue-100 sm:text-sm"
+                >
+                  <span className="h-2 w-2 rounded-full bg-[#2563eb]" />
+                  <span>Manage Your Key</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setGroqModalOpen(true)}
+                  className="inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-[#2563eb] px-4 text-xs font-semibold text-white shadow-[0_10px_24px_-10px_rgba(37,99,235,0.7)] ring-2 ring-[#2563eb]/20 transition-colors hover:bg-[#1d4ed8] sm:text-sm"
+                >
+                  <span>Unlock Unlimited Interviews</span>
+                  <span className="inline-grid shrink-0 place-items-center overflow-hidden rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold tracking-tight text-white">
+                    {UNLOCK_TAGLINES.map((tag) => (
+                      <span
+                        key={tag}
+                        aria-hidden="true"
+                        className="invisible col-start-1 row-start-1 select-none"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                    <span
+                      key={promoIndex}
+                      className="fy-step-in col-start-1 row-start-1 text-center"
+                    >
+                      {UNLOCK_TAGLINES[promoIndex]}
+                    </span>
+                  </span>
+                </button>
+              )}
               <Link
                 href="/interview/setup"
                 className="fy-primary inline-flex h-10 items-center justify-center rounded-full px-5 text-sm font-medium transition-opacity"
@@ -236,12 +282,22 @@ export default function DashboardPage() {
                   {hasSavedResume ? "Saved resume ready" : "Upload resume in setup"}
                 </p>
               </div>
-              <Link
-                href={activeSession ? `/interview/${activeSession.id}` : "/interview/setup"}
-                className="fy-primary mt-6 inline-flex h-11 w-full items-center justify-center rounded-full text-sm font-medium transition-opacity"
-              >
-                {activeSession ? "Resume Interview with Maya" : "Start Interview with Maya"}
-              </Link>
+              {!profile?.has_groq_key && completed.length >= 1 && !activeSession ? (
+                <button
+                  type="button"
+                  onClick={() => setGroqModalOpen(true)}
+                  className="mt-6 inline-flex h-11 w-full items-center justify-center rounded-full bg-[#2563eb] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#1d4ed8]"
+                >
+                  Unlock Unlimited (100% Free)
+                </button>
+              ) : (
+                <Link
+                  href={activeSession ? `/interview/${activeSession.id}` : "/interview/setup"}
+                  className="fy-primary mt-6 inline-flex h-11 w-full items-center justify-center rounded-full text-sm font-medium transition-opacity"
+                >
+                  {activeSession ? "Resume Interview with Maya" : "Start Interview with Maya"}
+                </Link>
+              )}
             </section>
             <section className="fy-swirl flex flex-col justify-between rounded-[20px] p-5 shadow-[var(--fy-shadow)] lg:col-span-3">
               <div>
@@ -396,6 +452,19 @@ export default function DashboardPage() {
               </>
             )}
           </section>
+          <GroqKeyModal
+            open={groqModalOpen}
+            initialMode={profile?.has_groq_key ? "manage" : "setup"}
+            profile={profile}
+            getIdToken={getIdToken}
+            onClose={() => setGroqModalOpen(false)}
+            onUserUpdated={(updated) => {
+              setProfile(updated);
+              if (user) {
+                setCachedProfile(user.uid, updated, getCachedProfile(user.uid)?.latestResume || null);
+              }
+            }}
+          />
         </div>
       )}
     </>

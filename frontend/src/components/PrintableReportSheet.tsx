@@ -184,17 +184,15 @@ export function PrintableReportSheet({
               </h2>
               <span className="font-mono font-bold text-[#1b4d3e]">
                 {report.integrity.integrity_score.toFixed(0)}% Focus Index (
-                {report.integrity.caught_cheating
-                  ? "PAUSED FOR FOCUS REVIEW"
-                  : report.integrity.status.replace("_", " ").toUpperCase()}
+                {report.integrity.status === "clean"
+                  ? "CLEAR"
+                  : "UNCONFIRMED MODEL DOUBTS · VERIFY PHOTOS"}
                 )
               </span>
             </div>
-            {report.integrity.caught_cheating && (
+            {(observationEntries.length > 0 || report.integrity.status !== "clean") && (
               <div className="mt-2 border border-[#d97706] bg-[#fffbeb] p-2 text-[11px] font-medium text-[#92400e]">
-                SESSION NOTICE:{" "}
-                {sanitizeAuditLine(report.integrity.termination_banner || "") ||
-                  "Session paused automatically after repeated off-screen focus or environment interruptions."}
+                UNCONFIRMED MODEL FLAGS — MANUAL VERIFICATION REQUIRED: These items are automated model doubts logged silently without pausing the candidate and are not confirmed violations. Review the captured photos on the right to verify manually.
               </div>
             )}
             <div className="mt-3 grid grid-cols-12 gap-3">
@@ -239,7 +237,7 @@ export function PrintableReportSheet({
               </div>
               <div className="col-span-7 pl-1">
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-[#52514e]">
-                  Captured Camera Snapshots &amp; Focus Log
+                  Captured Photos &amp; Unconfirmed Model Doubts
                 </p>
                 {observationEntries.length === 0 ? (
                   <p className="mt-1.5 text-[11px] text-[#52514e]">

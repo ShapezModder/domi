@@ -174,8 +174,8 @@ def sanitize_observation_text(text: str) -> str:
     if not cleaned:
         return ""
     lowered = cleaned.lower()
-    if "cheat" in lowered or "violat" in lowered or "warning" in lowered or "strike" in lowered:
-        return "Session paused after repeated off-screen focus or environment interruptions."
+    if "cheat" in lowered or "violat" in lowered or "warning" in lowered or "strike" in lowered or "session paused" in lowered:
+        return "Unconfirmed automated model doubt logged; review captured photos manually."
     return cleaned
 def merge_proctoring_summary(
     existing: Optional[dict[str, Any]],
@@ -185,10 +185,7 @@ def merge_proctoring_summary(
     prev = existing if isinstance(existing, dict) else {}
     devices: list[str] = list(dict.fromkeys([*(prev.get("detected_devices") or []), *incoming.detected_devices]))[:12]
     strike_count = max(int(prev.get("strike_count") or 0), incoming.strike_count)
-    caught = bool(prev.get("caught_cheating") or incoming.caught_cheating or strike_count > 5)
     reason = sanitize_observation_text(incoming.violation_reason or str(prev.get("violation_reason") or ""))
-    if caught and not reason:
-        reason = "Session paused after repeated off-screen focus or environment interruptions."
     merged_captures = captures if captures is not None else list(prev.get("captures") or [])
     return {
         "frames_analyzed": max(int(prev.get("frames_analyzed") or 0), incoming.frames_analyzed),
@@ -203,7 +200,7 @@ def merge_proctoring_summary(
         "fullscreen_exits": max(int(prev.get("fullscreen_exits") or 0), incoming.fullscreen_exits),
         "overlay_events": max(int(prev.get("overlay_events") or 0), incoming.overlay_events),
         "strike_count": strike_count,
-        "caught_cheating": caught,
+        "caught_cheating": False,
         "violation_reason": reason,
         "max_yaw_deg": round(max(float(prev.get("max_yaw_deg") or 0.0), incoming.max_yaw_deg), 1),
         "max_pitch_deg": round(max(float(prev.get("max_pitch_deg") or 0.0), incoming.max_pitch_deg), 1),
@@ -233,7 +230,7 @@ def build_integrity_report_summary(
     overlay_events = int(summary.get("overlay_events") or sum(1 for e in events if e.get("event_type") == "screen_overlay"))
     computed_strikes = look_away + head_turn + device_count + multi_face + no_face + tab_switches + pastes + fullscreen_exits + overlay_events
     strike_count = max(int(summary.get("strike_count") or 0), computed_strikes)
-    caught_cheating = bool(summary.get("caught_cheating") or strike_count > 5)
+    caught_cheating = False
     detected_devices = list(summary.get("detected_devices") or [])
     for e in events:
         if e.get("event_type") == "device_detected":
@@ -269,45 +266,39 @@ def build_integrity_report_summary(
         + max(0.0, (100.0 - avg_human) * 0.35)
         + peak_plagiarism * 0.30
     )
-    if caught_cheating:
-        penalty = max(penalty, 75.0)
     integrity_score = round(max(0.0, min(100.0, 100.0 - penalty)), 1)
     findings: list[str] = []
-    if caught_cheating:
-        findings.append("Session paused automatically after repeated off-screen focus or environment interruptions.")
     if fullscreen_exits > 0:
-        findings.append("Fullscreen mode was exited during the session.")
+        findings.append("Model noted a fullscreen exit during the session (unconfirmed).")
     if overlay_events > 0:
-        findings.append("Screen-on-screen overlay, extension frame, or Picture-in-Picture activity appeared.")
+        findings.append("Model detected possible screen overlay, extension frame, or Picture-in-Picture activity (unconfirmed).")
     if device_count > 0:
         labels = ", ".join(detected_devices) if detected_devices else "external device"
-        findings.append(f"External device visible on camera ({labels}).")
+        findings.append(f"Model suspected an external object/device in camera view ({labels}) — verify with captured photos.")
     if look_away > 0 or head_turn > 0:
-        findings.append(f"Candidate looked away or turned away from screen ({eye_pct:.0f}% on-screen alignment).")
+        findings.append(f"Model doubted off-screen gaze or head turn ({eye_pct:.0f}% on-screen alignment) — confirm manually with snapshots.")
     if multi_face > 0:
-        findings.append("Multiple faces appeared in the camera frame.")
+        findings.append("Model doubted multiple faces in frame — verify manually with captured photos.")
     if no_face > 0:
-        findings.append("Candidate moved out of the camera frame.")
+        findings.append("Model doubted candidate stepped out of camera frame (unconfirmed).")
     if tab_switches > 0:
-        findings.append("Interview window or browser tab lost focus.")
+        findings.append("Interview window or browser tab lost focus during session.")
     if pastes > 0:
-        findings.append("Clipboard text pasted into a typed answer.")
+        findings.append("Clipboard paste action logged in typed response area.")
     if ai_class != "human":
-        findings.append(f"Response style suggests {ai_class.replace('_', ' ')} assistance ({avg_human:.0f}% human score).")
+        findings.append(f"Response style heuristics flagged {ai_class.replace('_', ' ')} similarity ({avg_human:.0f}% human score).")
     if peak_plagiarism >= 25.0:
-        findings.append(f"Elevated similarity / phrase overlap detected (up to {peak_plagiarism:.0f}%).")
+        findings.append(f"Automated overlap check noted similarity (up to {peak_plagiarism:.0f}%).")
     if not findings:
-        findings.append("Consistent on-screen attention, clear framing, and authentic spoken responses.")
+        findings.append("Consistent on-screen attention, clear framing, and no automated doubts raised.")
+    else:
+        findings.append("Note: All automated flags indicate unconfirmed model doubts only — confirm manually against the captured photos.")
     status_label: str = "clean"
-    if caught_cheating or integrity_score < 60.0 or device_count > 0 or multi_face > 0 or fullscreen_exits > 0 or overlay_events > 0 or ai_class == "likely_ai" or peak_plagiarism >= 45.0:
+    if integrity_score < 60.0 or device_count > 0 or multi_face > 0 or fullscreen_exits > 0 or overlay_events > 0 or ai_class == "likely_ai" or peak_plagiarism >= 45.0:
         status_label = "flagged"
     elif integrity_score < 85.0 or look_away >= 3 or head_turn >= 3 or tab_switches >= 2 or ai_class == "mixed":
         status_label = "attention_needed"
-    termination_banner = (
-        sanitize_observation_text(str(summary.get("violation_reason") or "")) or "Session paused after repeated off-screen focus or environment interruptions."
-        if caught_cheating
-        else None
-    )
+    termination_banner = None
     merged_capture_dicts: list[dict[str, Any]] = []
     seen_capture_keys: set[str] = set()
     persisted_captures = [*(captures_raw or []), *(summary.get("captures") or [])]

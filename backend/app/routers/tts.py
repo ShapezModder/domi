@@ -2,17 +2,27 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 from app.core.config import Settings, get_settings
+from app.core.database import BaseStore, get_store
 from app.core.security import AuthenticatedUser, get_current_user
+from app.services.groq_service import extract_rate_limit_headers
+from app.services.user_groq import record_user_groq_usage, resolve_user_groq_key
 router = APIRouter(prefix="/api/tts", tags=["tts"])
 class TtsRequest(BaseModel):
     text: str = Field(min_length=1, max_length=1200)
 @router.post("")
 async def synthesize_speech(
     body: TtsRequest,
-    _auth_user: AuthenticatedUser = Depends(get_current_user),
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    store: BaseStore = Depends(get_store),
     settings: Settings = Depends(get_settings),
 ) -> Response:
-    api_key = settings.groq_tts_api_key or settings.groq_api_key
+    user = store.get_or_create_user(
+        firebase_uid=auth_user.firebase_uid,
+        email=auth_user.email,
+        full_name=auth_user.name,
+    )
+    user_key = resolve_user_groq_key(user, settings)
+    api_key = user_key or settings.groq_tts_api_key or settings.groq_api_key
     if not api_key:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -39,6 +49,11 @@ async def synthesize_speech(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail=f"Upstream TTS error ({upstream.status_code})",
             )
+        if user_key:
+            meta = extract_rate_limit_headers(upstream.headers)
+            meta["model"] = settings.groq_tts_model
+            meta["count_request"] = True
+            record_user_groq_usage(store, user, meta)
         return Response(content=upstream.content, media_type="audio/wav")
     except HTTPException:
         raise

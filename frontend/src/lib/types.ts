@@ -24,6 +24,24 @@ export interface SocialLink {
   label: string;
   url: string;
 }
+export interface GroqQuotaInfo {
+  total_requests?: number;
+  total_prompt_tokens?: number;
+  total_completion_tokens?: number;
+  total_tokens?: number;
+  requests_limit?: number | null;
+  requests_remaining?: number | null;
+  requests_used?: number | null;
+  requests_used_pct?: number | null;
+  requests_reset?: string;
+  tokens_limit?: number | null;
+  tokens_remaining?: number | null;
+  tokens_used?: number | null;
+  tokens_used_pct?: number | null;
+  tokens_reset?: string;
+  last_model?: string;
+  updated_at?: string;
+}
 export interface UserProfile {
   id: string;
   firebase_uid: string;
@@ -40,6 +58,12 @@ export interface UserProfile {
   avatar_url?: string;
   social_links?: SocialLink[];
   onboarding_completed: boolean;
+  has_groq_key?: boolean;
+  groq_key_preview?: string;
+  groq_key_added_at?: string | null;
+  groq_quota?: GroqQuotaInfo;
+  completed_interviews_count?: number;
+  free_interview_used?: boolean;
 }
 export interface PublicProfile {
   username: string;

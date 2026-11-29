@@ -5,7 +5,6 @@ import {
   detectEnvironmentViolations,
   emptyProctorSnapshot,
   InterviewProctorTracker,
-  type LiveProctorTelemetry,
 } from "@/lib/proctoringClient";
 import { getSttState, subscribeSttState, transcribeAudio, warmupStt, type SttStatus } from "@/lib/sttClient";
 import type { ProctorEventItem, ProctorSnapshot, SpeechMetrics } from "@/lib/types";
@@ -90,7 +89,6 @@ export function CameraMicRecorder({
   const onSubmitAnswerRef = useRef(onSubmitAnswer);
   onSubmitAnswerRef.current = onSubmitAnswer;
   const [proctorStatus, setProctorStatus] = useState("Loading vision model...");
-  const [telemetry, setTelemetry] = useState<LiveProctorTelemetry | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState("");
   const [sttStatus, setSttStatus] = useState<SttStatus>(() => getSttState().status);
@@ -409,21 +407,18 @@ export function CameraMicRecorder({
       if (proctorPausedRef.current || Date.now() < bootGraceUntil) return;
       if (document.hidden) {
         tracker.recordTabSwitch(turnIndexRef.current, "Switched browser tab during live interview");
-        setProctorStatus("Stay on interview screen");
         emitViolationUpdate(true);
       }
     };
     const handleBlur = () => {
       if (proctorPausedRef.current || Date.now() < bootGraceUntil) return;
       tracker.recordTabSwitch(turnIndexRef.current, "Window lost focus during live interview");
-      setProctorStatus("Stay on interview screen");
       emitViolationUpdate(true);
     };
     const handleFullscreenChange = () => {
       const inFs = Boolean(document.fullscreenElement);
       if (!proctorPausedRef.current && Date.now() >= bootGraceUntil && !inFs) {
         tracker.recordFullscreenExit(turnIndexRef.current);
-        setProctorStatus("Stay in fullscreen mode");
         emitViolationUpdate(true);
       } else {
         onViolationStateRef.current?.({
@@ -432,7 +427,7 @@ export function CameraMicRecorder({
           latestWarning: tracker.getLatestWarning(),
           latestGuidance: tracker.getLatestGuidance(),
           latestEventType: tracker.getLatestEventType(),
-          needsAttention: !inFs,
+          needsAttention: false,
           inFullscreen: inFs,
         });
       }
@@ -512,7 +507,6 @@ export function CameraMicRecorder({
         turnIndexRef.current,
         overlayCanvasRef.current
       );
-      setTelemetry(nextTelemetry);
       setProctorStatus((prev) => (prev === nextTelemetry.status ? prev : nextTelemetry.status));
       const env = detectEnvironmentViolations();
       if (env.reasons.length > 0) {
@@ -592,32 +586,27 @@ export function CameraMicRecorder({
             </div>
           )}
           {cameraReady && (
-            <div className="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="pointer-events-none absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2">
               <div
                 className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-sm ${
-                  proctorStatus.startsWith("Device") || proctorStatus.includes("missing") || proctorStatus.includes("error")
+                  proctorStatus.includes("error") || proctorStatus.includes("unavailable")
                     ? "border-red-300 bg-red-50/95 text-status-fail"
-                    : proctorStatus.includes("active") || proctorStatus.includes("Active")
-                      ? "border-line bg-surface/90 text-accent"
-                      : "border-amber-300 bg-amber-50/95 text-status-warn"
+                    : "border-line bg-surface/90 text-ink-primary"
                 }`}
               >
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
-                    proctorStatus.startsWith("Device") || proctorStatus.includes("missing") || proctorStatus.includes("error")
+                    proctorStatus.includes("error") || proctorStatus.includes("unavailable")
                       ? "bg-status-fail"
-                      : proctorStatus.includes("active") || proctorStatus.includes("Active")
-                        ? "bg-status-pass"
-                        : "bg-status-warn"
+                      : "bg-status-pass"
                   }`}
                 />
-                <span>{proctorStatus}</span>
+                <span>
+                  {proctorStatus.includes("error") || proctorStatus.includes("unavailable")
+                    ? proctorStatus
+                    : "OpenFace Landmarks Active"}
+                </span>
               </div>
-              {telemetry && (
-                <div className="rounded-full border border-line bg-surface/90 px-2.5 py-1 font-mono text-[11px] text-ink-primary backdrop-blur-sm">
-                  {telemetry.faceCount} face · Yaw {telemetry.yawDeg}° · {telemetry.gazeLabel}
-                </div>
-              )}
             </div>
           )}
           <div className="absolute bottom-3 left-3 flex items-center gap-2">
@@ -700,7 +689,6 @@ export function CameraMicRecorder({
               const pasted = e.clipboardData?.getData("text") || "";
               if (pasted.trim().length > 0 && proctorRef.current) {
                 proctorRef.current.recordClipboardPaste(turnIndexRef.current, pasted.length);
-                setProctorStatus("Type your own answer");
                 const snap = proctorRef.current.getSnapshot();
                 if (snap.strike_count > lastReportedStrikesRef.current) {
                   lastReportedStrikesRef.current = snap.strike_count;

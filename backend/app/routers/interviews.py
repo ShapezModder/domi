@@ -36,6 +36,11 @@ from app.services.prompts import (
     build_first_question_messages,
 )
 from app.services.report_signing import generate_verification_code, sign_report
+from app.services.user_groq import (
+    get_user_interview_counts,
+    record_user_groq_usage,
+    resolve_user_groq_key,
+)
 router = APIRouter(prefix="/api/interviews", tags=["interviews"])
 class OpenFaceCsvRequest(BaseModel):
     csv_text: str = Field(min_length=10, max_length=200000)
@@ -61,8 +66,22 @@ async def create_interview(
     auth_user: AuthenticatedUser = Depends(get_current_user),
     store: BaseStore = Depends(get_store),
     groq: GroqService = Depends(get_groq_service),
+    settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     user = store.get_or_create_user(auth_user.firebase_uid, auth_user.email, auth_user.name)
+    user_key = resolve_user_groq_key(user, settings)
+    if not user_key:
+        completed_count, in_progress_count = get_user_interview_counts(store, user["id"])
+        if completed_count >= 1:
+            raise HTTPException(
+                status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                detail="Your 1 free interview is finalized. Add your free Groq API key to unlock unlimited interviews.",
+            )
+        if in_progress_count >= 1:
+            raise HTTPException(
+                status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                detail="You already have 1 free interview in progress. Complete it or add your free Groq API key to start another.",
+            )
     resume_profile_id = None
     if has_substantial_resume(body.resume_json):
         saved_resume = store.save_resume_profile(
@@ -81,7 +100,10 @@ async def create_interview(
         first_pillar=first_pillar,
         first_stage=first_stage,
     )
-    raw_q1 = await groq.complete_json(messages=messages, temperature=0.45, max_tokens=500)
+    effective_groq = groq.for_api_key(user_key) if user_key else groq
+    raw_q1 = await effective_groq.complete_json(messages=messages, temperature=0.45, max_tokens=500)
+    if user_key:
+        record_user_groq_usage(store, user, effective_groq.last_usage_meta)
     q1 = normalize_question_payload(raw_q1, fallback_pillar=first_pillar, fallback_difficulty=body.difficulty)
     interview = store.create_interview(
         {
@@ -135,6 +157,7 @@ async def submit_turn(
     auth_user: AuthenticatedUser = Depends(get_current_user),
     store: BaseStore = Depends(get_store),
     groq: GroqService = Depends(get_groq_service),
+    settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     user = store.get_or_create_user(auth_user.firebase_uid, auth_user.email, auth_user.name)
     interview = _authorize_interview(store, interview_id, user["id"])
@@ -142,12 +165,6 @@ async def submit_turn(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Interview session is already completed",
-        )
-    summary = interview.get("proctoring_summary") or {}
-    if summary.get("caught_cheating") or int(summary.get("strike_count") or 0) > 5:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Session paused after repeated off-screen focus or environment interruptions.",
         )
     turns = store.list_turns(interview_id)
     active_turn = next((t for t in turns if t.get("answer_transcript") is None), None)
@@ -191,7 +208,11 @@ async def submit_turn(
         next_difficulty=current_diff if has_next else None,
         next_stage=next_stage,
     )
-    raw_result = await groq.complete_json(messages=messages, temperature=0.3, max_tokens=1300)
+    user_key = resolve_user_groq_key(user, settings)
+    effective_groq = groq.for_api_key(user_key) if user_key else groq
+    raw_result = await effective_groq.complete_json(messages=messages, temperature=0.3, max_tokens=1300)
+    if user_key:
+        record_user_groq_usage(store, user, effective_groq.last_usage_meta)
     raw_eval = raw_result.get("evaluation") if isinstance(raw_result.get("evaluation"), dict) else raw_result
     evaluation = normalize_evaluation_payload(raw_eval, pillar=active_turn["pillar"])
     ai_hint = raw_eval.get("ai_likelihood_hint") if isinstance(raw_eval.get("ai_likelihood_hint"), (int, float)) else None
@@ -429,72 +450,40 @@ async def complete_interview(
         openface_binary_present=bool(resolve_openface_binary(settings)),
         captures_raw=proctor_captures,
     )
-    if not answered_turns and not integrity.caught_cheating:
+    if not answered_turns:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Cannot generate report before answering at least one question",
         )
-    if not answered_turns and integrity.caught_cheating:
-        overall_score = 0.0
-        dim_averages = {
-            "technical_correctness": 0.0,
-            "conceptual_understanding": 0.0,
-            "clarity_of_explanation": 0.0,
-            "completeness": 0.0,
-            "smoothness_and_confidence": 0.0,
-            "ethical_correctness": 0.0,
+    dim_averages, overall_score = compute_dimension_averages(answered_turns)
+    turn_summaries = [
+        {
+            "turn": t["turn_index"] + 1,
+            "pillar": t["pillar"],
+            "focus_topic": t.get("focus_topic", ""),
+            "score": t.get("score"),
+            "strengths": (t.get("evaluation") or {}).get("strengths", []),
+            "gaps": (t.get("evaluation") or {}).get("areas_of_improvement", []),
+            "delivery": (t.get("evaluation") or {}).get("delivery_feedback", ""),
+            "ethics": (t.get("evaluation") or {}).get("ethical_assessment"),
         }
-        final_report = normalize_final_report(
-            {
-                "executive_summary": (
-                    "SESSION PAUSED · FOCUS & ENVIRONMENT NOTICE: This interview session was automatically paused "
-                    "after repeated off-screen gaze or environment interruptions before completing questions."
-                ),
-                "top_strengths": ["None recorded prior to session pause."],
-                "priority_gaps": integrity.flagged_findings[:4] or ["Maintain camera presence, fullscreen lock, and direct eye contact with the screen."],
-                "communication_and_confidence_summary": "Session paused before spoken evaluation completed due to repeated focus or environment interruptions.",
-                "ethical_readiness_summary": "Attention and environment captures were recorded separately in the Focus & Camera Captures column.",
-                "preparation_recommendations": [
-                    "Remain inside fullscreen and look directly into the screen without switching tabs or opening overlays.",
-                    "Keep only your face centered on camera with no phones, notes, or external devices visible.",
-                ],
-            },
-            dim_averages,
-            overall_score,
-            integrity=integrity,
-        )
-        report_dict = final_report.model_dump()
-    else:
-        dim_averages, overall_score = compute_dimension_averages(answered_turns)
-        turn_summaries = [
-            {
-                "turn": t["turn_index"] + 1,
-                "pillar": t["pillar"],
-                "focus_topic": t.get("focus_topic", ""),
-                "score": t.get("score"),
-                "strengths": (t.get("evaluation") or {}).get("strengths", []),
-                "gaps": (t.get("evaluation") or {}).get("areas_of_improvement", []),
-                "delivery": (t.get("evaluation") or {}).get("delivery_feedback", ""),
-                "ethics": (t.get("evaluation") or {}).get("ethical_assessment"),
-            }
-            for t in answered_turns
-        ]
-        messages = build_final_report_messages(
-            role=interview["role"],
-            difficulty=interview["difficulty"],
-            interests=interview.get("interests") or [],
-            dimension_averages=dim_averages,
-            overall_score=overall_score,
-            turn_summaries=turn_summaries,
-        )
-        raw_report = await groq.complete_json(messages=messages, temperature=0.35, max_tokens=1100)
-        final_report = normalize_final_report(raw_report, dim_averages, overall_score, integrity=integrity)
-        if integrity.caught_cheating:
-            final_report.executive_summary = (
-                f"SESSION PAUSED · FOCUS & ENVIRONMENT NOTICE: Session paused after repeated off-screen focus or environment interruptions. "
-                f"{final_report.executive_summary}"
-            )[:1500]
-        report_dict = final_report.model_dump()
+        for t in answered_turns
+    ]
+    messages = build_final_report_messages(
+        role=interview["role"],
+        difficulty=interview["difficulty"],
+        interests=interview.get("interests") or [],
+        dimension_averages=dim_averages,
+        overall_score=overall_score,
+        turn_summaries=turn_summaries,
+    )
+    user_key = resolve_user_groq_key(user, settings)
+    effective_groq = groq.for_api_key(user_key) if user_key else groq
+    raw_report = await effective_groq.complete_json(messages=messages, temperature=0.35, max_tokens=1100)
+    if user_key:
+        record_user_groq_usage(store, user, effective_groq.last_usage_meta)
+    final_report = normalize_final_report(raw_report, dim_averages, overall_score, integrity=integrity)
+    report_dict = final_report.model_dump()
     updated_interview = store.update_interview(
         interview_id,
         {

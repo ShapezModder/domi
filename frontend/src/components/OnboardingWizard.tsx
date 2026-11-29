@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { GroqKeyModal } from "@/components/GroqKeyModal";
 import { SelectField } from "@/components/SelectField";
 import { checkUsernameAvailable, normalizeResume, updateProfile } from "@/lib/api";
 import { ROLES, type DifficultyLevel, type UserProfile } from "@/lib/types";
@@ -32,6 +33,8 @@ export function OnboardingWizard({ profile, getIdToken, onCompleted }: Onboardin
   const [resumeBusy, setResumeBusy] = useState(false);
   const [resumeSaved, setResumeSaved] = useState(false);
   const [resumeFileName, setResumeFileName] = useState("");
+  const [groqModalOpen, setGroqModalOpen] = useState(false);
+  const [unlockedProfile, setUnlockedProfile] = useState<UserProfile | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -183,9 +186,9 @@ export function OnboardingWizard({ profile, getIdToken, onCompleted }: Onboardin
     }
     setStep((s) => s + 1);
   };
-  const handleFinish = async () => {
+  const handleFinish = async (latestUserOverride?: UserProfile) => {
     if (!resumeSaved) {
-      setError("Upload your resume first—no sneaking past the last step.");
+      setError("Upload your resume first—no sneaking past the resume step.");
       return;
     }
     setError("");
@@ -205,7 +208,15 @@ export function OnboardingWizard({ profile, getIdToken, onCompleted }: Onboardin
         bio: profile.bio || "",
         onboarding_completed: true,
       });
-      onCompleted(res.user);
+      const finalUser = latestUserOverride
+        ? {
+            ...res.user,
+            has_groq_key: latestUserOverride.has_groq_key ?? res.user.has_groq_key,
+            groq_key_preview: latestUserOverride.groq_key_preview ?? res.user.groq_key_preview,
+            groq_quota: latestUserOverride.groq_quota ?? res.user.groq_quota,
+          }
+        : res.user;
+      onCompleted(finalUser);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save onboarding details");
       setSaving(false);
@@ -216,15 +227,17 @@ export function OnboardingWizard({ profile, getIdToken, onCompleted }: Onboardin
       <div
         role="region"
         aria-labelledby="onboarding-title"
-        className="fy-card w-full max-w-lg overflow-hidden"
+        className={`fy-card w-full overflow-hidden transition-[max-width] duration-200 ${
+          step === 5 ? "max-w-3xl" : "max-w-lg"
+        }`}
       >
         <div className="fy-hero px-6 py-4">
           <div className="flex items-center justify-between">
             <span className="font-mono text-xs font-medium text-[#cdeedb]">
-              Step {step + 1} of 5
+              Step {step + 1} of 6
             </span>
             <div className="flex gap-1.5">
-              {[0, 1, 2, 3, 4].map((idx) => (
+              {[0, 1, 2, 3, 4, 5].map((idx) => (
                 <span
                   key={idx}
                   className={`h-1.5 rounded-full transition-all duration-300 ${
@@ -412,7 +425,7 @@ export function OnboardingWizard({ profile, getIdToken, onCompleted }: Onboardin
             <div className="space-y-4">
               <div>
                 <h1 id="onboarding-title" className="text-lg font-semibold text-ink-primary">
-                  And finally, the resume
+                  Now let&apos;s load your resume
                 </h1>
                 <p className="mt-0.5 text-xs text-ink-secondary">
                   We&apos;ll quietly read the fine print on your device—zero judgment on that one hackathon project from freshman year.
@@ -427,7 +440,7 @@ export function OnboardingWizard({ profile, getIdToken, onCompleted }: Onboardin
                     : "Drop or choose PDF, image, or TXT resume"}
                 </span>
                 <span className="mt-1 text-xs text-ink-muted">
-                  {resumeSaved ? "Saved securely — ready for your first interview" : "Max file size 5 MB"}
+                  {resumeSaved ? "Saved securely — ready to continue" : "Max file size 5 MB"}
                 </span>
                 <input
                   type="file"
@@ -437,6 +450,84 @@ export function OnboardingWizard({ profile, getIdToken, onCompleted }: Onboardin
                   className="sr-only"
                 />
               </label>
+            </div>
+          )}
+          {step === 5 && (
+            <div className="space-y-5">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-[#2563eb] px-3 py-1 text-xs font-extrabold tracking-wide text-white">
+                    100% FREE
+                  </span>
+                  <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-[#1d4ed8]">
+                    No Credit Card Needed
+                  </span>
+                </div>
+                <h1 id="onboarding-title" className="mt-2.5 text-2xl font-semibold tracking-tight text-ink-primary">
+                  Unlock unlimited interviews for free
+                </h1>
+                <p className="mt-1 text-sm leading-relaxed text-ink-secondary">
+                  Only your <strong>1st interview is free</strong> on shared AI credits. Once that report is finalized, a free personal Groq API key unlocks unlimited sessions forever.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    setError("");
+                    setGroqModalOpen(true);
+                  }}
+                  className="flex flex-col justify-between rounded-[20px] border-2 border-[#2563eb] bg-blue-50/70 p-5 text-left transition-colors hover:bg-blue-50"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-[11px] font-semibold text-[#1d4ed8]">
+                        Recommended
+                      </span>
+                      <span className="font-mono text-[11px] font-medium text-[#2563eb]">
+                        ~60s setup
+                      </span>
+                    </div>
+                    <p className="mt-3 text-2xl font-extrabold tracking-tight text-[#1e3a8a]">
+                      100% FREE
+                    </p>
+                    <p className="mt-1 text-base font-semibold text-ink-primary">
+                      Unlock Unlimited Interviews
+                    </p>
+                    <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
+                      Follow an illustrated 8-step visual guide to plug in your personal free Groq key.
+                    </p>
+                  </div>
+                  <span className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-full bg-[#2563eb] px-4 text-xs font-semibold text-white">
+                    {unlockedProfile?.has_groq_key ? "Key Saved · Enter Workspace" : "Unlock Unlimited Interviews →"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => handleFinish()}
+                  className="flex flex-col justify-between rounded-[20px] border border-line bg-inset/70 p-5 text-left transition-colors hover:border-line-strong hover:bg-inset disabled:opacity-50"
+                >
+                  <div>
+                    <span className="inline-flex rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-ink-secondary">
+                      1 Free Starter Credit
+                    </span>
+                    <p className="mt-3 text-2xl font-bold tracking-tight text-ink-primary">
+                      1 Free Interview
+                    </p>
+                    <p className="mt-1 text-base font-semibold text-ink-primary">
+                      Start with 1 Free Interview
+                    </p>
+                    <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
+                      Jump into your first interview right away. You can unlock unlimited anytime from the top of your dashboard.
+                    </p>
+                  </div>
+                  <span className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-full border border-line-strong bg-surface px-4 text-xs font-semibold text-ink-primary">
+                    {saving ? "Opening workspace..." : "Continue with 1 Free Interview"}
+                  </span>
+                </button>
+              </div>
             </div>
           )}
           {error && (
@@ -468,19 +559,40 @@ export function OnboardingWizard({ profile, getIdToken, onCompleted }: Onboardin
               >
                 {step === 0 ? "Let's do this" : "Continue"}
               </button>
-            ) : (
+            ) : step === 4 ? (
               <button
                 type="button"
-                disabled={!resumeSaved || resumeBusy || saving}
-                onClick={handleFinish}
+                disabled={!resumeSaved || resumeBusy}
+                onClick={() => {
+                  if (!resumeSaved) {
+                    setError("Upload your resume first—then choose your plan.");
+                    return;
+                  }
+                  setError("");
+                  setStep(5);
+                }}
                 className="fy-primary inline-flex h-10 items-center justify-center rounded-full px-6 text-sm font-medium transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {saving ? "Opening workspace..." : "Enter domi"}
+                Continue
               </button>
+            ) : (
+              <span className="text-xs text-ink-muted">Choose an option above to enter domi</span>
             )}
           </div>
         </div>
       </div>
+      <GroqKeyModal
+        open={groqModalOpen}
+        initialMode="setup"
+        profile={unlockedProfile || profile}
+        getIdToken={getIdToken}
+        onClose={() => setGroqModalOpen(false)}
+        onUserUpdated={(updatedUser) => {
+          setUnlockedProfile(updatedUser);
+          setGroqModalOpen(false);
+          handleFinish(updatedUser);
+        }}
+      />
     </div>
   );
 }

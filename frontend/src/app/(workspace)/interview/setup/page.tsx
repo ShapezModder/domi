@@ -3,10 +3,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { useAuth } from "@/components/AuthProvider";
+import { GroqKeyModal } from "@/components/GroqKeyModal";
 import { OnboardingWizard } from "@/components/OnboardingWizard";
 import { FormSkeleton } from "@/components/PageSkeleton";
 import { SelectField } from "@/components/SelectField";
-import { createInterview, fetchProfile, normalizeResume, pingHealth } from "@/lib/api";
+import { ApiError, createInterview, fetchProfile, listInterviews, normalizeResume, pingHealth } from "@/lib/api";
 import { getCachedProfile, setCachedProfile, updateCachedResume } from "@/lib/dataCache";
 import { parseResumeWithOcr } from "@/lib/ocrClient";
 import { EMPTY_RESUME, heuristicParseResumeText } from "@/lib/resumeParser";
@@ -28,6 +29,9 @@ export default function InterviewSetupPage() {
   const [initializing, setInitializing] = useState(true);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
+  const [completedCount, setCompletedCount] = useState(0);
+  const [inProgressId, setInProgressId] = useState<string | null>(null);
+  const [groqModalOpen, setGroqModalOpen] = useState(false);
   useEffect(() => {
     pingHealth();
   }, []);
@@ -53,9 +57,13 @@ export default function InterviewSetupPage() {
       try {
         const token = await getIdToken();
         if (!token) return;
-        const prof = await fetchProfile(token);
+        const [prof, listRes] = await Promise.all([fetchProfile(token), listInterviews(token)]);
         if (!active) return;
         setProfile(prof.user);
+        const done = listRes.interviews.filter((item) => item.status === "completed").length;
+        const activeSession = listRes.interviews.find((item) => item.status === "in_progress") || null;
+        setCompletedCount(Math.max(done, prof.user.completed_interviews_count || 0));
+        setInProgressId(activeSession ? activeSession.id : null);
         if (prof.user.preferred_roles?.length && ROLES.includes(prof.user.preferred_roles[0] as (typeof ROLES)[number])) {
           setRole(prof.user.preferred_roles[0]);
         }
@@ -160,11 +168,18 @@ export default function InterviewSetupPage() {
       });
       router.push(`/interview/${created.interview.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not start interview");
+      if (err instanceof ApiError && err.status === 402) {
+        setError(err.message);
+        setGroqModalOpen(true);
+      } else {
+        setError(err instanceof Error ? err.message : "Could not start interview");
+      }
       setStarting(false);
     }
   };
   const needsOnboarding = Boolean(profile && !profile.onboarding_completed);
+  const hasUserKey = Boolean(profile?.has_groq_key);
+  const needsGroqKeyForNext = !hasUserKey && (completedCount >= 1 || Boolean(inProgressId));
   return (
     <>
       {initializing ? (
@@ -363,6 +378,45 @@ export default function InterviewSetupPage() {
                     {error}
                   </p>
                 )}
+                <section
+                  className={`rounded-[20px] border p-5 sm:p-6 ${
+                    hasUserKey
+                      ? "border-emerald-200 bg-emerald-50/50"
+                      : completedCount >= 1
+                        ? "border-blue-200 bg-blue-50/70"
+                        : "border-amber-200 bg-amber-50/60"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
+                        {hasUserKey
+                          ? "Unlimited Interviews Active"
+                          : completedCount >= 1
+                            ? "Free Interview Completed"
+                            : "1 Free Interview Included"}
+                      </p>
+                      <p className="mt-1 text-sm font-semibold text-ink-primary">
+                        {hasUserKey
+                          ? `Using your personal Groq key (${profile?.groq_key_preview || "active"}) for all interviews.`
+                          : completedCount >= 1
+                            ? "Your first free interview report is finalized. Add your free Groq key to unlock unlimited interviews."
+                            : "Only your 1st interview is free. Once you finalize that report, you'll add your own free Groq key (100% Free, No Credit Card)."}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setGroqModalOpen(true)}
+                      className={`inline-flex h-9 shrink-0 items-center justify-center rounded-full px-4 text-xs font-semibold transition-colors ${
+                        hasUserKey
+                          ? "border border-blue-200 bg-white text-[#1d4ed8] hover:bg-blue-50"
+                          : "bg-[#2563eb] text-white hover:bg-[#1d4ed8]"
+                      }`}
+                    >
+                      {hasUserKey ? "Manage Your Key" : "Unlock Unlimited · 100% Free"}
+                    </button>
+                  </div>
+                </section>
               </div>
               <div className="space-y-4 lg:col-span-4">
                 <section className="fy-hero flex flex-col justify-between rounded-[20px] p-5 sm:p-6">
@@ -390,15 +444,41 @@ export default function InterviewSetupPage() {
                           {hasSavedResume ? "Loaded" : "Not uploaded"}
                         </dd>
                       </div>
+                      <div className="flex items-center justify-between">
+                        <dt className="text-[#cdeedb]/80">AI Credits</dt>
+                        <dd className="font-medium text-white">
+                          {hasUserKey ? "Unlimited (Own Key)" : completedCount >= 1 ? "Key Needed" : "1st Free"}
+                        </dd>
+                      </div>
                     </dl>
                   </div>
-                  <button
-                    type="submit"
-                    disabled={starting || ocrStatus === "running"}
-                    className="mt-6 inline-flex h-11 w-full items-center justify-center rounded-full bg-[#f1f8f3] px-5 text-sm font-semibold text-[#131a15] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {starting ? "Preparing interview..." : "Enter Interview Room"}
-                  </button>
+                  {needsGroqKeyForNext ? (
+                    <div className="mt-6 space-y-2">
+                      {inProgressId && completedCount === 0 && (
+                        <Link
+                          href={`/interview/${inProgressId}`}
+                          className="inline-flex h-11 w-full items-center justify-center rounded-full bg-[#f1f8f3] px-5 text-sm font-semibold text-[#131a15] transition-opacity hover:opacity-90"
+                        >
+                          Resume Free Interview
+                        </Link>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setGroqModalOpen(true)}
+                        className="inline-flex h-11 w-full items-center justify-center rounded-full bg-[#2563eb] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#1d4ed8]"
+                      >
+                        Unlock Unlimited (100% Free)
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="submit"
+                      disabled={starting || ocrStatus === "running"}
+                      className="mt-6 inline-flex h-11 w-full items-center justify-center rounded-full bg-[#f1f8f3] px-5 text-sm font-semibold text-[#131a15] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {starting ? "Preparing interview..." : "Enter Interview Room"}
+                    </button>
+                  )}
                 </section>
                 <section className="fy-swirl rounded-[20px] p-5 shadow-[var(--fy-shadow)]">
                   <h2 className="text-[16px] font-medium text-[#eef6f1]">Conversation Flow</h2>
@@ -411,6 +491,20 @@ export default function InterviewSetupPage() {
                 </section>
               </div>
             </form>
+            <GroqKeyModal
+              open={groqModalOpen}
+              initialMode={hasUserKey ? "manage" : "setup"}
+              profile={profile}
+              getIdToken={getIdToken}
+              onClose={() => setGroqModalOpen(false)}
+              onUserUpdated={(updated) => {
+                setProfile(updated);
+                setError("");
+                if (user) {
+                  setCachedProfile(user.uid, updated, resumeJson);
+                }
+              }}
+            />
         </div>
       )}
     </>

@@ -9,25 +9,25 @@ export interface ObservationEntry {
   imageUrl?: string;
 }
 const EVENT_LABELS: Record<string, string> = {
-  look_away: "Off-screen gaze",
-  head_turn: "Head turned away",
-  device_detected: "External device spotted",
-  multiple_faces: "Multiple faces in frame",
-  no_face: "Face out of frame",
+  look_away: "Suspected off-screen gaze",
+  head_turn: "Suspected head turn",
+  device_detected: "Suspected external object",
+  multiple_faces: "Suspected multiple faces",
+  no_face: "Face possibly out of frame",
   tab_switch: "Tab or window focus shift",
-  clipboard_paste: "Clipboard text pasted",
+  clipboard_paste: "Clipboard paste logged",
   fullscreen_exit: "Fullscreen exited",
   screen_overlay: "Screen overlay / extension",
 };
 export function formatEventLabel(eventType: string): string {
-  return EVENT_LABELS[eventType] || "Focus observation";
+  return EVENT_LABELS[eventType] || "Unconfirmed model observation";
 }
 export function sanitizeExecutiveSummary(text: string): string {
   const cleaned = (text || "").trim();
   if (!cleaned) return "";
   return cleaned.replace(
-    /^(CAUGHT VIOLATING TERMS|CAUGHT CHEATING)\s*:\s*/i,
-    "SESSION PAUSED · FOCUS & ENVIRONMENT NOTICE: "
+    /^(CAUGHT VIOLATING TERMS|CAUGHT CHEATING|SESSION PAUSED\s*·\s*FOCUS & ENVIRONMENT NOTICE)\s*:\s*/i,
+    ""
   );
 }
 export function sanitizeAuditLine(text: string): string {
@@ -38,9 +38,10 @@ export function sanitizeAuditLine(text: string): string {
     lower.includes("cheat") ||
     lower.includes("violat") ||
     lower.includes("proctoring warning") ||
-    lower.includes("proctoring strike")
+    lower.includes("proctoring strike") ||
+    lower.includes("session paused")
   ) {
-    return "Session paused automatically after repeated off-screen focus or environment interruptions.";
+    return "Unconfirmed automated model doubt logged; verify manually using captured photos.";
   }
   return cleaned;
 }

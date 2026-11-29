@@ -371,6 +371,7 @@ export class InterviewProctorTracker {
   private pendingEvents: ProctorEventItem[] = [];
   private tickCount = 0;
   private baselinePitchDeg: number | null = null;
+  private baselineIrisX: number | null = null;
   private offAxisStreak = 0;
   private noFaceStreak = 0;
   private eyesClosedSince: number | null = null;
@@ -390,7 +391,7 @@ export class InterviewProctorTracker {
   async warmup(): Promise<boolean> {
     this.engine = await initProctoringVision();
     this.statusText = this.engine
-      ? "OpenFace Vision Active"
+      ? "OpenFace Landmarks Active"
       : lastEngineError
         ? `Vision error: ${lastEngineError}`
         : "Vision unavailable";
@@ -402,9 +403,6 @@ export class InterviewProctorTracker {
   seedStrikeCount(existingStrikes: number): void {
     if (existingStrikes > this.snapshot.strike_count) {
       this.snapshot.strike_count = existingStrikes;
-      if (existingStrikes > 5) {
-        this.snapshot.caught_cheating = true;
-      }
     }
   }
   getSnapshot(): ProctorSnapshot {
@@ -440,33 +438,6 @@ export class InterviewProctorTracker {
     if (now - prev < cooldownMs) return false;
     this.lastEventAt[key] = now;
     return true;
-  }
-  private buildGuidance(eventType: ProctorEventItem["event_type"], detail: string): string {
-    switch (eventType) {
-      case "look_away":
-        if (detail.includes("Eyes remained closed")) {
-          return "Please keep your eyes open and look directly into the screen.";
-        }
-        return "Look into the screen — please do not look anywhere else.";
-      case "head_turn":
-        return "Face the camera directly and look into the screen — do not turn away.";
-      case "no_face":
-        return "Move back into frame and look directly into the screen.";
-      case "multiple_faces":
-        return "Multiple people detected in view — ensure only you are in front of the camera.";
-      case "device_detected":
-        return "Keep phones, books, and other devices out of view and look into the screen.";
-      case "tab_switch":
-        return "Stay on the interview tab — do not switch windows or look elsewhere.";
-      case "fullscreen_exit":
-        return "Stay in fullscreen mode and keep looking directly into the screen.";
-      case "screen_overlay":
-        return "Close any overlays or split-screen tools and focus solely on the screen.";
-      case "clipboard_paste":
-        return "Please respond naturally in your own words while looking at the screen.";
-      default:
-        return "Look into the screen — please do not look anywhere else.";
-    }
   }
   private estimateDataUrlBytes(dataUrl: string): number {
     const commaIdx = dataUrl.indexOf(",");
@@ -559,13 +530,7 @@ export class InterviewProctorTracker {
     videoOverride?: HTMLVideoElement | null
   ): void {
     this.snapshot.strike_count += 1;
-    this.lastWarning = detail;
     this.lastEventType = eventType;
-    this.lastGuidance = this.buildGuidance(eventType, detail);
-    if (this.snapshot.strike_count > 5) {
-      this.snapshot.caught_cheating = true;
-      this.snapshot.violation_reason = "Session paused after repeated off-screen focus or environment interruptions.";
-    }
     const snapshotDataUrl = this.captureIntrusionPhoto(eventType, videoOverride);
     this.pendingEvents.push({
       turn_index: turnIndex,
@@ -716,8 +681,8 @@ export class InterviewProctorTracker {
         preBlendMap[cat.categoryName] = cat.score;
       }
       const preBlink = ((preBlendMap.eyeBlinkLeft || 0) + (preBlendMap.eyeBlinkRight || 0)) / 2 >= 0.45;
-      const headOff = Math.abs(yawDeg) >= 17 || Math.abs(pitchDeg) >= 22;
-      const gazeOff = !preBlink && Math.abs(irisX) >= 0.16;
+      const headOff = Math.abs(yawDeg) >= 22 || Math.abs(pitchDeg) >= 25;
+      const gazeOff = !preBlink && Math.abs(irisX) >= 0.22;
       const tone: "ok" | "warn" | "alert" =
         faceCount > 1 || this.lastDevices.length > 0 ? "alert" : headOff || gazeOff ? "warn" : "ok";
       drawLandmarkOverlay(overlayCanvas, video, allLandmarks, tone);
@@ -796,7 +761,7 @@ export class InterviewProctorTracker {
         this.offAxisStreak = 0;
         this.eyesClosedSince = null;
         drawLandmarkOverlay(overlayCanvas, video, [], "alert");
-        if (this.noFaceStreak >= 4 && this.canEmit("no_face", 3500, wallNow)) {
+        if (this.noFaceStreak >= 6 && this.canEmit("no_face", 4000, wallNow)) {
           this.snapshot.no_face_events += 1;
           this.registerStrike(turnIndex, "no_face", "high", 0.94, "Face not visible in camera frame", {
             pose_Rx: 0,
@@ -808,7 +773,7 @@ export class InterviewProctorTracker {
             face_count: 0,
           }, video);
         }
-        this.statusText = "Face missing — look into screen";
+        this.statusText = "OpenFace Landmarks Active";
       } else {
         this.noFaceStreak = 0;
         if (faceCount > 1 && this.canEmit("multiple_faces", 4500, wallNow)) {
@@ -835,7 +800,7 @@ export class InterviewProctorTracker {
         const euler = extractEulerFromMatrix(matrixData);
         yawDeg = euler.yawDeg;
         rollDeg = euler.rollDeg;
-        if (this.baselinePitchDeg === null && Math.abs(yawDeg) < 14) {
+        if (this.baselinePitchDeg === null && Math.abs(yawDeg) < 15) {
           this.baselinePitchDeg = euler.pitchDeg;
         }
         relPitchDeg = this.baselinePitchDeg !== null ? euler.pitchDeg - this.baselinePitchDeg : euler.pitchDeg;
@@ -863,10 +828,22 @@ export class InterviewProctorTracker {
         const blendGazeX = lookRight - lookLeft;
         const blendGazeY = lookUp - lookDown;
         const { irisX, irisY } = estimateIrisGazeOffset(faceLm);
-        combinedGazeX = Math.abs(irisX) >= Math.abs(blendGazeX) ? irisX : blendGazeX;
+        if (this.baselineIrisX === null && Math.abs(yawDeg) < 12 && Math.abs(irisX) < 0.25) {
+          this.baselineIrisX = irisX;
+        }
+        const relIrisX = this.baselineIrisX !== null ? irisX - this.baselineIrisX : irisX;
+        combinedGazeX = Math.abs(relIrisX) >= Math.abs(blendGazeX) ? relIrisX : blendGazeX;
         combinedGazeY = Math.abs(irisY) >= Math.abs(blendGazeY) ? irisY : blendGazeY;
-        headOff = Math.abs(yawDeg) >= 16 || Math.abs(relPitchDeg) >= 16;
-        gazeOff = !eyesClosed && (Math.abs(irisX) >= 0.14 || Math.abs(blendGazeX) >= 0.24 || lookDown >= 0.30 || lookUp >= 0.32);
+        headOff = Math.abs(yawDeg) >= 24 || Math.abs(relPitchDeg) >= 22;
+        gazeOff = !eyesClosed && (Math.abs(relIrisX) >= 0.21 || Math.abs(blendGazeX) >= 0.35 || lookDown >= 0.52 || lookUp >= 0.42);
+        if (!headOff && !gazeOff && !eyesClosed && Math.abs(yawDeg) < 12) {
+          if (this.baselinePitchDeg !== null) {
+            this.baselinePitchDeg = this.baselinePitchDeg * 0.96 + euler.pitchDeg * 0.04;
+          }
+          if (this.baselineIrisX !== null && Math.abs(irisX) < 0.28) {
+            this.baselineIrisX = this.baselineIrisX * 0.95 + irisX * 0.05;
+          }
+        }
         const metricsPayload: OpenFaceFrameMetrics = {
           pose_Rx: Number(((relPitchDeg * Math.PI) / 180).toFixed(3)),
           pose_Ry: Number(((yawDeg * Math.PI) / 180).toFixed(3)),
@@ -896,17 +873,16 @@ export class InterviewProctorTracker {
                 video
               );
             }
-            this.statusText = "Open eyes & look into screen";
           } else {
             this.snapshot.on_screen_frames += 1;
-            this.statusText = faceCount > 1 ? "Multiple faces detected" : "Proctor active";
           }
+          this.statusText = "OpenFace Landmarks Active";
         } else {
           this.eyesClosedSince = null;
           if (headOff || gazeOff) {
             this.offAxisStreak += 1;
-            if (this.offAxisStreak >= 3) {
-              if (headOff && this.canEmit("head_turn", 3500, wallNow)) {
+            if (this.offAxisStreak >= 5) {
+              if (headOff && this.canEmit("head_turn", 4000, wallNow)) {
                 const dir = yawDeg < -6 ? "left" : yawDeg > 6 ? "right" : relPitchDeg > 0 ? "down" : "up";
                 this.snapshot.head_turn_events += 1;
                 this.registerStrike(
@@ -918,8 +894,8 @@ export class InterviewProctorTracker {
                   metricsPayload,
                   video
                 );
-              } else if (!headOff && gazeOff && this.canEmit("look_away", 3500, wallNow)) {
-                const dir = lookDown >= 0.30 ? "down" : combinedGazeX > 0 ? "right" : "left";
+              } else if (!headOff && gazeOff && this.canEmit("look_away", 4000, wallNow)) {
+                const dir = lookDown >= 0.52 ? "down" : combinedGazeX > 0 ? "right" : "left";
                 this.snapshot.look_away_events += 1;
                 this.registerStrike(
                   turnIndex,
@@ -932,12 +908,11 @@ export class InterviewProctorTracker {
                 );
               }
             }
-            this.statusText = headOff ? "Face straight at screen" : "Look into the screen — do not look away";
           } else {
             this.offAxisStreak = 0;
             this.snapshot.on_screen_frames += 1;
-            this.statusText = faceCount > 1 ? "Multiple faces detected" : "Proctor active";
           }
+          this.statusText = "OpenFace Landmarks Active";
         }
       }
       if (this.engine.objectDetector && this.tickCount % 4 === 0) {
@@ -975,7 +950,6 @@ export class InterviewProctorTracker {
                 },
                 video
               );
-              this.statusText = `Device flagged: ${label}`;
             }
             break;
           }

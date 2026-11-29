@@ -76,22 +76,34 @@ def clamp_score(value: Any, default: float = 5.0) -> float:
     except (TypeError, ValueError):
         num = default
     return round(max(0.0, min(10.0, num)), 1)
-def compute_overall_score(scores: EvaluationScores) -> float:
-    weighted = (
-        scores.technical_correctness * 0.25
-        + scores.conceptual_understanding * 0.25
-        + scores.clarity_of_explanation * 0.15
-        + scores.completeness * 0.15
-        + scores.smoothness_and_confidence * 0.20
-    )
-    if scores.ethical_correctness is not None:
+def compute_overall_score(scores: EvaluationScores, pillar: Optional[QuestionPillar] = None) -> float:
+    if scores.ethical_correctness is not None or pillar in ("teamwork", "situational_ethics"):
+        ethical = scores.ethical_correctness if scores.ethical_correctness is not None else 6.5
+        if pillar in ("teamwork", "situational_ethics"):
+            weighted = (
+                ethical * 0.30
+                + scores.completeness * 0.20
+                + scores.clarity_of_explanation * 0.20
+                + scores.smoothness_and_confidence * 0.15
+                + scores.conceptual_understanding * 0.10
+                + scores.technical_correctness * 0.05
+            )
+        else:
+            weighted = (
+                scores.technical_correctness * 0.20
+                + scores.conceptual_understanding * 0.20
+                + scores.completeness * 0.15
+                + scores.clarity_of_explanation * 0.15
+                + scores.smoothness_and_confidence * 0.10
+                + ethical * 0.20
+            )
+    else:
         weighted = (
-            scores.technical_correctness * 0.15
-            + scores.conceptual_understanding * 0.15
+            scores.technical_correctness * 0.30
+            + scores.conceptual_understanding * 0.25
+            + scores.completeness * 0.20
             + scores.clarity_of_explanation * 0.15
-            + scores.completeness * 0.15
-            + scores.smoothness_and_confidence * 0.20
-            + scores.ethical_correctness * 0.20
+            + scores.smoothness_and_confidence * 0.10
         )
     return round(weighted, 2)
 def normalize_evaluation_payload(raw_eval: dict[str, Any], pillar: QuestionPillar) -> EvaluationResult:
@@ -111,7 +123,7 @@ def normalize_evaluation_payload(raw_eval: dict[str, Any], pillar: QuestionPilla
         ethical_correctness=ethical_val,
         overall_score=0.0,
     )
-    scores.overall_score = compute_overall_score(scores)
+    scores.overall_score = compute_overall_score(scores, pillar=pillar)
     strengths = [str(item).strip() for item in (raw_eval.get("strengths") or []) if str(item).strip()][:5]
     if not strengths:
         strengths = ["Addressed the core prompt with relevant context."]

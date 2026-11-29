@@ -94,26 +94,17 @@ export function AppShell({ children, fullBleed = false }: { children: ReactNode;
                 </button>
               </>
             ) : (
-              <div className="hidden items-center gap-3 md:flex">
-                <Link
-                  href="/auth"
-                  prefetch
-                  className="px-1.5 py-1 text-sm font-medium text-ink-secondary transition-colors hover:text-ink-primary"
-                >
-                  <RandomLetterSwap
-                    label="Sign in"
-                    staggerDuration={0.025}
-                    transition={{ duration: 0.6, type: "spring" }}
-                  />
-                </Link>
-                <Link
-                  href="/auth"
-                  prefetch
-                  className="rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
-                >
-                  Get started
-                </Link>
-              </div>
+              <Link
+                href="/auth"
+                prefetch
+                className="hidden rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover md:inline-flex"
+              >
+                <RandomLetterSwap
+                  label="Sign in"
+                  staggerDuration={0.025}
+                  transition={{ duration: 0.6, type: "spring" }}
+                />
+              </Link>
             )}
             <button
               type="button"
@@ -161,7 +152,7 @@ export function AppShell({ children, fullBleed = false }: { children: ReactNode;
                   onClick={() => setMenuOpen(false)}
                   className="mt-1.5 rounded-full bg-accent px-4 py-2 text-center text-sm font-medium text-white"
                 >
-                  Sign in / Get started
+                  Sign in
                 </Link>
               )}
             </nav>

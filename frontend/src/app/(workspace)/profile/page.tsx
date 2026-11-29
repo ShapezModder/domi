@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { FormSkeleton } from "@/components/PageSkeleton";
+import { SelectField } from "@/components/SelectField";
 import { checkUsernameAvailable, fetchProfile, normalizeResume, pingHealth, updateProfile } from "@/lib/api";
 import { getCachedProfile, setCachedProfile, updateCachedResume } from "@/lib/dataCache";
 import { parseResumeWithOcr } from "@/lib/ocrClient";
@@ -417,16 +418,16 @@ export default function ProfilePage() {
                       <label htmlFor="prof-exp" className="block text-xs font-medium text-ink-secondary">
                         Level
                       </label>
-                      <select
+                      <SelectField<DifficultyLevel>
                         id="prof-exp"
                         value={experienceLevel}
-                        onChange={(e) => setExperienceLevel(e.target.value as DifficultyLevel)}
-                        className="mt-1.5 h-10 w-full rounded-xl border border-line bg-inset px-2.5 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
-                      >
-                        <option value="beginner">Beginner</option>
-                        <option value="intermediate">Intermediate</option>
-                        <option value="advanced">Advanced</option>
-                      </select>
+                        onChange={setExperienceLevel}
+                        options={[
+                          { value: "beginner", label: "Beginner" },
+                          { value: "intermediate", label: "Intermediate" },
+                          { value: "advanced", label: "Advanced" },
+                        ]}
+                      />
                     </div>
                   </div>
                 </div>

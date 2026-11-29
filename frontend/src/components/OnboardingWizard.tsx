@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { SelectField } from "@/components/SelectField";
 import { checkUsernameAvailable, normalizeResume, updateProfile } from "@/lib/api";
 import { ROLES, type DifficultyLevel, type UserProfile } from "@/lib/types";
 interface OnboardingWizardProps {
@@ -370,16 +371,16 @@ export function OnboardingWizard({ profile, getIdToken, onCompleted }: Onboardin
                 <label htmlFor="ob-level" className="block text-xs font-medium text-ink-secondary">
                   Experience level
                 </label>
-                <select
+                <SelectField<DifficultyLevel>
                   id="ob-level"
                   value={experienceLevel}
-                  onChange={(e) => setExperienceLevel(e.target.value as DifficultyLevel)}
-                  className="mt-1.5 h-10 w-full rounded-xl border border-line bg-inset px-3 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
-                >
-                  <option value="beginner">Beginner (Campus / First internship)</option>
-                  <option value="intermediate">Intermediate (1–2 internships / New grad)</option>
-                  <option value="advanced">Advanced (Strong systems experience)</option>
-                </select>
+                  onChange={setExperienceLevel}
+                  options={[
+                    { value: "beginner", label: "Beginner (Campus / First internship)" },
+                    { value: "intermediate", label: "Intermediate (1–2 internships / New grad)" },
+                    { value: "advanced", label: "Advanced (Strong systems experience)" },
+                  ]}
+                />
               </div>
               <div>
                 <span className="block text-xs font-medium text-ink-secondary">

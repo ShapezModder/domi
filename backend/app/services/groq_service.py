@@ -3,6 +3,7 @@ import json
 import re
 from typing import Any, Optional
 from fastapi import Depends, HTTPException, status
+import httpx
 from groq import APIStatusError, AsyncGroq, RateLimitError
 from app.core.config import Settings, get_settings
 def extract_json_object(raw_content: str) -> dict[str, Any]:
@@ -32,7 +33,7 @@ class GroqService:
         self.primary_model = primary_model
         self.fallback_model = fallback_model
         self.secondary_fallback_model = secondary_fallback_model
-        self._client = client or (AsyncGroq(api_key=api_key) if api_key else None)
+        self._client = client or (AsyncGroq(api_key=api_key, http_client=httpx.AsyncClient()) if api_key else None)
     def _candidate_models(self) -> list[str]:
         candidates: list[str] = []
         for name in (self.primary_model, self.fallback_model, self.secondary_fallback_model):
@@ -60,7 +61,7 @@ class GroqService:
                         "model": model_name,
                         "messages": messages,
                         "temperature": temperature,
-                        "max_completion_tokens": completion_budget,
+                        "max_tokens": completion_budget,
                         "response_format": {"type": "json_object"},
                     }
                     if use_reasoning_params:

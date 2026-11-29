@@ -1,7 +1,9 @@
 "use client";
+import Image from "next/image";
 import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
+import { useAuth } from "@/components/AuthProvider";
 export function Reveal({
   children,
   className = "",
@@ -28,38 +30,101 @@ export function Reveal({
   );
 }
 export function SiteFooter() {
+  const { user, loading } = useAuth();
+  const workspaceHref = (target: string) => (!loading && user ? target : "/auth");
   return (
-    <footer className="mt-20 border-t border-line pt-10 pb-8">
-      <div className="flex flex-col justify-between gap-8 md:flex-row md:items-center">
-        <div className="space-y-2">
-          <Link href="/" prefetch className="inline-flex items-center gap-2.5 text-base font-semibold tracking-tight text-ink-primary">
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-xs font-semibold text-white">
-              d
-            </span>
-            <span>domi</span>
+    <footer className="mt-20 border-t border-line pt-12 pb-12">
+      <div className="grid items-center gap-10 md:grid-cols-12">
+        <div className="md:col-span-4">
+          <Link href="/" prefetch className="inline-block" aria-label="domi">
+            <Image
+              src="/domi-footer.gif"
+              alt="domi"
+              width={420}
+              height={160}
+              unoptimized
+              className="h-auto w-full max-w-[260px] object-contain select-none"
+            />
           </Link>
-          <p className="max-w-sm text-xs leading-relaxed text-ink-muted">
-            AI-powered 1-on-1 voice mock interviews, local-first resume intelligence, and cryptographically verifiable readiness reports.
-          </p>
         </div>
-        <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm font-medium text-ink-secondary">
-          <Link href="/how-it-works" prefetch className="transition-colors hover:text-accent">
-            How it works
-          </Link>
-          <Link href="/evaluation" prefetch className="transition-colors hover:text-accent">
-            Evaluation
-          </Link>
-          <Link href="/privacy" prefetch className="transition-colors hover:text-accent">
-            Privacy
-          </Link>
-          <Link href="/auth" prefetch className="transition-colors hover:text-accent">
-            Get started
-          </Link>
-        </nav>
-      </div>
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-line/70 pt-6 text-xs text-ink-muted">
-        <span>domi — AI Powered Interview Assistant</span>
-        <span>Built for students, universities, and early-career engineers</span>
+        <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 md:col-span-8">
+          <div className="space-y-3">
+            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-ink-primary">
+              Platform
+            </p>
+            <ul className="space-y-2.5 text-sm text-ink-secondary">
+              <li>
+                <Link href="/" prefetch className="transition-colors hover:text-accent">
+                  Home
+                </Link>
+              </li>
+              <li>
+                <Link href="/how-it-works" prefetch className="transition-colors hover:text-accent">
+                  How it works
+                </Link>
+              </li>
+              <li>
+                <Link href="/evaluation" prefetch className="transition-colors hover:text-accent">
+                  Evaluation
+                </Link>
+              </li>
+              <li>
+                <Link href="/privacy" prefetch className="transition-colors hover:text-accent">
+                  Privacy
+                </Link>
+              </li>
+            </ul>
+          </div>
+          <div className="space-y-3">
+            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-ink-primary">
+              Workspace
+            </p>
+            <ul className="space-y-2.5 text-sm text-ink-secondary">
+              <li>
+                <Link href="/auth" prefetch className="transition-colors hover:text-accent">
+                  Sign in
+                </Link>
+              </li>
+              <li>
+                <Link href={workspaceHref("/dashboard")} prefetch className="transition-colors hover:text-accent">
+                  Overview
+                </Link>
+              </li>
+              <li>
+                <Link href={workspaceHref("/interview/setup")} prefetch className="transition-colors hover:text-accent">
+                  New interview
+                </Link>
+              </li>
+              <li>
+                <Link href={workspaceHref("/profile")} prefetch className="transition-colors hover:text-accent">
+                  Profile
+                </Link>
+              </li>
+            </ul>
+          </div>
+          <div className="col-span-2 space-y-3 sm:col-span-1">
+            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-ink-primary">
+              Legal & Contact
+            </p>
+            <ul className="space-y-2.5 text-sm text-ink-secondary">
+              <li>
+                <Link href="/privacy-policy" prefetch className="transition-colors hover:text-accent">
+                  Privacy Policy
+                </Link>
+              </li>
+              <li>
+                <a
+                  href="https://mail.google.com/mail/?view=cm&fs=1&to=manika.founder@makersneedmore.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="transition-colors hover:text-accent"
+                >
+                  Contact via Gmail
+                </a>
+              </li>
+            </ul>
+          </div>
+        </div>
       </div>
     </footer>
   );

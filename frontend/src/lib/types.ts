@@ -165,6 +165,7 @@ export interface PublicVerifiedReportResponse {
   issued_at: string;
   signature: string;
   report: FinalReport;
+  turns?: InterviewTurn[];
 }
 export interface InterviewDetailResponse {
   interview: InterviewSession;

@@ -53,10 +53,10 @@ export default function AuthPage() {
     }
   };
   return (
-    <AppShell>
-      <div className="flex min-h-[calc(100vh-9rem)] items-center justify-center py-4 sm:py-8">
-        <div className="grid w-full max-w-4xl overflow-hidden rounded-[24px] border border-line bg-surface shadow-[0_24px_60px_-28px_rgba(19,26,21,0.2)] md:min-h-[560px] md:grid-cols-12">
-          <div className="flex items-center justify-center border-b border-line bg-white p-6 sm:p-10 md:col-span-6 md:border-b-0 md:border-r">
+    <AppShell fullBleed>
+      <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-6 sm:px-6">
+        <div className="grid w-full max-w-4xl overflow-hidden rounded-[24px] border border-line bg-surface shadow-[0_24px_60px_-28px_rgba(19,26,21,0.2)] md:h-[540px] md:grid-cols-12">
+          <div className="flex items-center justify-center border-b border-line bg-white p-6 sm:p-8 md:col-span-6 md:border-b-0 md:border-r">
             <Image
               src="/domi.gif"
               alt="domi"
@@ -64,10 +64,10 @@ export default function AuthPage() {
               height={360}
               unoptimized
               priority
-              className="h-auto w-full max-w-[280px] object-contain select-none sm:max-w-[340px]"
+              className="h-auto w-full max-w-[260px] object-contain select-none sm:max-w-[320px]"
             />
           </div>
-          <div className="flex flex-col justify-start p-6 sm:p-10 md:col-span-6">
+          <div className="flex flex-col justify-start p-6 sm:p-7 md:col-span-6">
             <div className="inline-flex w-fit rounded-full border border-line bg-inset p-1 text-xs font-medium">
               <button
                 type="button"
@@ -94,16 +94,16 @@ export default function AuthPage() {
                 Create account
               </button>
             </div>
-            <h1 className="mt-5 text-2xl font-semibold tracking-tight text-ink-primary">
+            <h1 className="mt-4 text-2xl font-semibold tracking-tight text-ink-primary">
               {mode === "signin" ? "Welcome back" : "Create your account"}
             </h1>
-            <p className="mt-1.5 min-h-[40px] text-sm text-ink-secondary">
+            <p className="mt-1 min-h-[36px] text-sm text-ink-secondary">
               {mode === "signin"
                 ? "Continue your interview preparation and review past reports."
                 : "Set up your profile once and tailor mock interviews to your resume."}
             </p>
             {!configured && (
-              <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-status-warn">
+              <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs leading-relaxed text-status-warn">
                 Firebase client keys are not configured yet. Add `NEXT_PUBLIC_FIREBASE_*` values in `.env.local` to enable sign-in.
               </div>
             )}
@@ -111,7 +111,7 @@ export default function AuthPage() {
               type="button"
               disabled={!configured || submitting}
               onClick={handleGoogle}
-              className="mt-5 flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-line bg-surface px-4 text-sm font-medium text-ink-primary transition-colors hover:border-line-strong hover:bg-inset disabled:cursor-not-allowed disabled:opacity-50"
+              className="mt-4 flex h-10 w-full items-center justify-center gap-2.5 rounded-xl border border-line bg-surface px-4 text-sm font-medium text-ink-primary transition-colors hover:border-line-strong hover:bg-inset disabled:cursor-not-allowed disabled:opacity-50"
             >
               <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
                 <path
@@ -133,12 +133,12 @@ export default function AuthPage() {
               </svg>
               <span>Continue with Google</span>
             </button>
-            <div className="my-5 flex items-center gap-3">
+            <div className="my-3.5 flex items-center gap-3">
               <span className="h-px flex-1 bg-line" />
               <span className="text-xs text-ink-muted">or with email</span>
               <span className="h-px flex-1 bg-line" />
             </div>
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-3">
               <div
                 className={`grid transition-[grid-template-rows,opacity,margin] duration-200 ease-out ${
                   mode === "signup"
@@ -159,7 +159,7 @@ export default function AuthPage() {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Aarav Sharma"
-                    className="mt-1.5 h-10 w-full rounded-xl border border-line bg-inset/50 px-3.5 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
+                    className="mt-1 h-9 w-full rounded-xl border border-line bg-inset/50 px-3.5 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
                   />
                 </div>
               </div>
@@ -174,7 +174,7 @@ export default function AuthPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@university.edu"
-                  className="mt-1.5 h-10 w-full rounded-xl border border-line bg-inset/50 px-3.5 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
+                  className="mt-1 h-9 w-full rounded-xl border border-line bg-inset/50 px-3.5 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
                 />
               </div>
               <div>
@@ -189,7 +189,7 @@ export default function AuthPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Minimum 6 characters"
-                  className="mt-1.5 h-10 w-full rounded-xl border border-line bg-inset/50 px-3.5 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
+                  className="mt-1 h-9 w-full rounded-xl border border-line bg-inset/50 px-3.5 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
                 />
               </div>
               {error && (
@@ -200,7 +200,7 @@ export default function AuthPage() {
               <button
                 type="submit"
                 disabled={!configured || submitting}
-                className="fy-primary h-11 w-full rounded-xl px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                className="fy-primary h-10 w-full rounded-xl px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {submitting ? "Please wait..." : mode === "signin" ? "Sign in" : "Create account"}
               </button>

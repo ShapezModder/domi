@@ -5,6 +5,7 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { OnboardingWizard } from "@/components/OnboardingWizard";
 import { FormSkeleton } from "@/components/PageSkeleton";
+import { SelectField } from "@/components/SelectField";
 import { createInterview, fetchProfile, normalizeResume, pingHealth } from "@/lib/api";
 import { getCachedProfile, setCachedProfile, updateCachedResume } from "@/lib/dataCache";
 import { parseResumeWithOcr } from "@/lib/ocrClient";
@@ -216,63 +217,57 @@ export default function InterviewSetupPage() {
                       <label htmlFor="setup-role" className="block text-xs font-medium text-ink-secondary">
                         Target job role
                       </label>
-                      <select
+                      <SelectField
                         id="setup-role"
                         value={role}
-                        onChange={(e) => setRole(e.target.value)}
-                        className="mt-1.5 h-10 w-full rounded-xl border border-line bg-inset px-3 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
-                      >
-                        {ROLES.map((item) => (
-                          <option key={item} value={item}>
-                            {item}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setRole}
+                        options={ROLES.map((item) => ({ value: item, label: item }))}
+                      />
                     </div>
                     <div>
                       <label htmlFor="setup-difficulty" className="block text-xs font-medium text-ink-secondary">
                         Difficulty level
                       </label>
-                      <select
+                      <SelectField<DifficultyLevel>
                         id="setup-difficulty"
                         value={difficulty}
-                        onChange={(e) => setDifficulty(e.target.value as DifficultyLevel)}
-                        className="mt-1.5 h-10 w-full rounded-xl border border-line bg-inset px-3 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
-                      >
-                        <option value="beginner">Beginner</option>
-                        <option value="intermediate">Intermediate</option>
-                        <option value="advanced">Advanced</option>
-                      </select>
+                        onChange={setDifficulty}
+                        options={[
+                          { value: "beginner", label: "Beginner" },
+                          { value: "intermediate", label: "Intermediate" },
+                          { value: "advanced", label: "Advanced" },
+                        ]}
+                      />
                     </div>
                     <div>
                       <label htmlFor="setup-count" className="block text-xs font-medium text-ink-secondary">
                         Session length
                       </label>
-                      <select
+                      <SelectField<number>
                         id="setup-count"
                         value={totalQuestions}
-                        onChange={(e) => setTotalQuestions(Number(e.target.value))}
-                        className="mt-1.5 h-10 w-full rounded-xl border border-line bg-inset px-3 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
-                      >
-                        <option value={5}>5 questions (Quick practice)</option>
-                        <option value={6}>6 questions (Standard)</option>
-                        <option value={8}>8 questions (Comprehensive)</option>
-                        <option value={10}>10 questions (Full loop)</option>
-                      </select>
+                        onChange={setTotalQuestions}
+                        options={[
+                          { value: 5, label: "Quick practice" },
+                          { value: 6, label: "Standard" },
+                          { value: 8, label: "Comprehensive" },
+                          { value: 10, label: "Full loop" },
+                        ]}
+                      />
                     </div>
                     <div>
                       <label htmlFor="setup-mode" className="block text-xs font-medium text-ink-secondary">
                         Feedback timing
                       </label>
-                      <select
+                      <SelectField<InterviewMode>
                         id="setup-mode"
                         value={mode}
-                        onChange={(e) => setMode(e.target.value as InterviewMode)}
-                        className="mt-1.5 h-10 w-full rounded-xl border border-line bg-inset px-3 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
-                      >
-                        <option value="coaching">Coaching mode (Feedback per turn)</option>
-                        <option value="exam">Realistic mode (Feedback in final report)</option>
-                      </select>
+                        onChange={setMode}
+                        options={[
+                          { value: "coaching", label: "Coaching mode (Feedback per turn)" },
+                          { value: "exam", label: "Realistic mode (Feedback in final report)" },
+                        ]}
+                      />
                     </div>
                   </div>
                   <div className="mt-5">

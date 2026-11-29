@@ -1,5 +1,6 @@
+import Image from "next/image";
 import { QRCodeSVG } from "qrcode.react";
-import type { FinalReport } from "@/lib/types";
+import type { FinalReport, InterviewTurn } from "@/lib/types";
 const DIMENSION_NAMES: Record<string, string> = {
   technical_correctness: "Technical Correctness",
   conceptual_understanding: "Conceptual Understanding",
@@ -18,6 +19,7 @@ interface PrintableReportSheetProps {
   signature: string;
   verifyUrl: string;
   report: FinalReport;
+  turns?: InterviewTurn[];
 }
 export function PrintableReportSheet({
   candidateName,
@@ -29,7 +31,9 @@ export function PrintableReportSheet({
   signature,
   verifyUrl,
   report,
+  turns = [],
 }: PrintableReportSheetProps) {
+  const answeredTurns = turns.filter((t) => Boolean(t.evaluation || t.answer_transcript));
   const formattedDate = issuedAt
     ? new Date(issuedAt).toLocaleDateString("en-US", {
         year: "numeric",
@@ -38,22 +42,41 @@ export function PrintableReportSheet({
       })
     : "";
   return (
-    <article className="hidden bg-white text-[#141413] print:block">
-      <header className="flex items-start justify-between border-b-2 border-[#141413] pb-4">
-        <div>
-          <p className="font-mono text-xs font-semibold uppercase tracking-widest text-[#1b4d3e]">
-            domi · Interview Assessment Report
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#141413]">
-            Candidate Performance Certificate
-          </h1>
-        </div>
-        <div className="text-right">
-          <p className="font-mono text-xs text-[#52514e]">Report ID</p>
-          <p className="font-mono text-xs font-semibold text-[#141413]">{verificationCode}</p>
-          {formattedDate && <p className="mt-0.5 text-xs text-[#52514e]">Issued {formattedDate}</p>}
-        </div>
-      </header>
+    <article className="hidden bg-white px-[14mm] text-[#141413] print:block">
+      <table className="w-full border-collapse">
+        <thead className="print:table-header-group">
+          <tr>
+            <td className="pt-[10mm]">
+              <div className="flex items-center justify-center border-b border-[#e5e4df] pb-3">
+                <Image
+                  src="/domi-logo.png"
+                  alt="domi"
+                  width={120}
+                  height={40}
+                  priority
+                  className="h-7 w-auto object-contain"
+                />
+              </div>
+            </td>
+          </tr>
+        </thead>
+        <tfoot className="print:table-footer-group">
+          <tr>
+            <td className="h-[10mm]" />
+          </tr>
+        </tfoot>
+        <tbody>
+          <tr>
+            <td className="pt-4">
+              <header className="border-b-2 border-[#141413] pb-4 text-center">
+                <h1 className="text-2xl font-bold tracking-tight text-[#141413]">
+                  Candidate Performance Report
+                </h1>
+                <p className="mt-1 font-mono text-xs text-[#52514e]">
+                  Report ID: <span className="font-semibold text-[#141413]">{verificationCode}</span>
+                  {formattedDate ? ` · Issued ${formattedDate}` : ""}
+                </p>
+              </header>
       <div className="mt-5 grid grid-cols-4 gap-3 border border-[#d4d4d0] bg-[#f6f8f7] p-4 text-xs">
         <div>
           <p className="uppercase tracking-wider text-[#7a7872]">Candidate</p>
@@ -147,6 +170,95 @@ export function PrintableReportSheet({
           ))}
         </ol>
       </section>
+      {answeredTurns.length > 0 && (
+        <section className="mt-5 space-y-3">
+          <h2 className="border-b border-[#e5e4df] pb-1 text-xs font-bold uppercase tracking-wider text-[#52514e]">
+            Question-by-Question Review & Candidate Responses
+          </h2>
+          {answeredTurns.map((turn) => (
+            <div key={turn.id} className="border border-[#e5e4df] p-3.5 text-xs print-keep">
+              <div className="flex items-center justify-between gap-2 border-b border-[#efeee9] pb-1.5">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#52514e]">
+                  Question {turn.turn_index + 1} · {turn.pillar.replace("_", " ")} · {turn.focus_topic}
+                </span>
+                {turn.evaluation && (
+                  <span className="font-mono text-xs font-bold text-[#1b4d3e]">
+                    {turn.evaluation.scores.overall_score.toFixed(1)} / 10
+                  </span>
+                )}
+              </div>
+              <p className="mt-2 font-semibold text-[#141413]">{turn.question_text}</p>
+              {turn.answer_transcript && (
+                <div className="mt-2 border-l-2 border-[#1b4d3e] bg-[#f6f8f7] px-3 py-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#52514e]">
+                    Candidate Response
+                  </p>
+                  <p className="mt-1 leading-relaxed text-[#141413]">{turn.answer_transcript}</p>
+                </div>
+              )}
+              {turn.evaluation && (
+                <div className="mt-2.5 space-y-2">
+                  <div className="grid grid-cols-3 gap-1.5 text-[10px]">
+                    <div className="bg-[#f6f8f7] px-2 py-1">
+                      Tech: <span className="font-mono font-semibold">{turn.evaluation.scores.technical_correctness.toFixed(1)}</span>
+                    </div>
+                    <div className="bg-[#f6f8f7] px-2 py-1">
+                      Depth: <span className="font-mono font-semibold">{turn.evaluation.scores.conceptual_understanding.toFixed(1)}</span>
+                    </div>
+                    <div className="bg-[#f6f8f7] px-2 py-1">
+                      Clarity: <span className="font-mono font-semibold">{turn.evaluation.scores.clarity_of_explanation.toFixed(1)}</span>
+                    </div>
+                    <div className="bg-[#f6f8f7] px-2 py-1">
+                      Complete: <span className="font-mono font-semibold">{turn.evaluation.scores.completeness.toFixed(1)}</span>
+                    </div>
+                    <div className="bg-[#f6f8f7] px-2 py-1">
+                      Smooth: <span className="font-mono font-semibold">{turn.evaluation.scores.smoothness_and_confidence.toFixed(1)}</span>
+                    </div>
+                    {turn.evaluation.scores.ethical_correctness !== null &&
+                      turn.evaluation.scores.ethical_correctness !== undefined && (
+                        <div className="bg-[#f6f8f7] px-2 py-1">
+                          Ethics: <span className="font-mono font-semibold">{turn.evaluation.scores.ethical_correctness.toFixed(1)}</span>
+                        </div>
+                      )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 text-[11px]">
+                    <div>
+                      <p className="font-semibold text-[#15803d]">Strengths</p>
+                      <ul className="mt-0.5 space-y-0.5 text-[#141413]">
+                        {turn.evaluation.strengths.map((s, i) => (
+                          <li key={i}>• {s}</li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div>
+                      <p className="font-semibold text-[#b45309]">Areas to improve</p>
+                      <ul className="mt-0.5 space-y-0.5 text-[#141413]">
+                        {turn.evaluation.areas_of_improvement.map((s, i) => (
+                          <li key={i}>• {s}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-[#52514e]">
+                    <span className="font-semibold text-[#141413]">Delivery & pacing:</span> {turn.evaluation.delivery_feedback}
+                  </p>
+                  {turn.evaluation.ethical_assessment && (
+                    <p className="text-[11px] text-[#52514e]">
+                      <span className="font-semibold text-[#141413]">Ethical check:</span> {turn.evaluation.ethical_assessment}
+                    </p>
+                  )}
+                  <div className="border border-[#d9ebe2] bg-[#f4faf6] p-2 text-[11px]">
+                    <p className="font-semibold text-[#1b4d3e]">Improved sample answer</p>
+                    <p className="mt-0.5 leading-relaxed text-[#141413]">
+                      {turn.evaluation.improved_sample_answer}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
       <footer className="mt-6 flex items-center justify-between gap-4 border-t-2 border-[#141413] pt-4 print-keep">
         <div className="space-y-1 text-xs">
           <p className="font-semibold text-[#141413]">
@@ -166,6 +278,10 @@ export function PrintableReportSheet({
           <QRCodeSVG value={verifyUrl} size={84} level="M" />
         </div>
       </footer>
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </article>
   );
 }

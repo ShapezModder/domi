@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { AuthProvider } from "@/components/AuthProvider";
 import "./globals.css";
 export const metadata: Metadata = {
-  title: "domi — AI Powered Interview Assistant",
+  title: "Domi — AI Powered Interview Assistant",
   description: "Practice technical, behavioral, and situational interviews with on-device speech and resume intelligence.",
 };
 export default function RootLayout({

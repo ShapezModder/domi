@@ -88,6 +88,7 @@ export default function FinalReportPage() {
               signature={verifiedMeta.signature}
               verifyUrl={verifyUrl}
               report={report}
+              turns={turns}
             />
           )}
           <div className="space-y-6 print:hidden">

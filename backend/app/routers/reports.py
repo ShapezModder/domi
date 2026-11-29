@@ -17,6 +17,8 @@ async def verify_public_report(
     if not record:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Verified report not found")
     is_authentic = verify_report_signature(settings.signing_key(), record)
+    interview_id = record.get("interview_id")
+    turns = store.list_turns(interview_id) if interview_id else []
     return {
         "verified": is_authentic,
         "verification_code": record["verification_code"],
@@ -28,4 +30,5 @@ async def verify_public_report(
         "issued_at": record["issued_at"],
         "signature": record["signature"],
         "report": record["report_json"],
+        "turns": turns,
     }

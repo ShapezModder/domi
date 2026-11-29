@@ -25,6 +25,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+      if (!nextUser) {
+        clearSessionCache();
+      }
       setUser(nextUser);
       setLoading(false);
     });
@@ -55,6 +58,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
   const logout = async () => {
     clearSessionCache();
+    setUser(null);
+    setLoading(false);
     const auth = getFirebaseAuth();
     if (!auth) return;
     await signOut(auth);

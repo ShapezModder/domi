@@ -1,9 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { EvaluationCard } from "@/components/EvaluationCard";
 import { ReportSkeleton } from "@/components/PageSkeleton";
@@ -20,8 +19,7 @@ const DIMENSION_NAMES: Record<string, string> = {
 };
 export default function FinalReportPage() {
   const params = useParams<{ id: string }>();
-  const router = useRouter();
-  const { user, loading, getIdToken } = useAuth();
+  const { user, getIdToken } = useAuth();
   const interviewId = params.id;
   const [interview, setInterview] = useState<InterviewSession | null>(null);
   const [report, setReport] = useState<FinalReport | null>(null);
@@ -36,10 +34,6 @@ export default function FinalReportPage() {
     }
   }, []);
   useEffect(() => {
-    if (!loading && !user) {
-      router.replace("/auth");
-      return;
-    }
     if (!user || !interviewId) return;
     let active = true;
     (async () => {
@@ -70,11 +64,11 @@ export default function FinalReportPage() {
     return () => {
       active = false;
     };
-  }, [loading, user, interviewId, getIdToken, router]);
+  }, [user, interviewId, getIdToken]);
   const verifyUrl =
     verifiedMeta && origin ? `${origin}/verify/${verifiedMeta.verification_code}` : "";
   return (
-    <AppShell>
+    <>
       {busy ? (
         <ReportSkeleton />
       ) : error || !report || !interview ? (
@@ -246,6 +240,6 @@ export default function FinalReportPage() {
           </div>
         </>
       )}
-    </AppShell>
+    </>
   );
 }

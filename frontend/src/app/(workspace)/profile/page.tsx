@@ -1,12 +1,11 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { AppShell } from "@/components/AppShell";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { FormSkeleton } from "@/components/PageSkeleton";
 import { checkUsernameAvailable, fetchProfile, normalizeResume, pingHealth, updateProfile } from "@/lib/api";
 import { getCachedProfile, setCachedProfile, updateCachedResume } from "@/lib/dataCache";
+import { parseResumeWithOcr } from "@/lib/ocrClient";
 import { ROLES, type DifficultyLevel, type SocialLink } from "@/lib/types";
 async function resizeAvatarToDataUrl(file: File): Promise<string> {
   const bitmap = await createImageBitmap(file);
@@ -24,9 +23,7 @@ async function resizeAvatarToDataUrl(file: File): Promise<string> {
   return canvas.toDataURL("image/jpeg", 0.85);
 }
 export default function ProfilePage() {
-  const router = useRouter();
-  const { user, loading, getIdToken } = useAuth();
-  const ocrWorkerRef = useRef<Worker | null>(null);
+  const { user, getIdToken } = useAuth();
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
   const [usernameStatus, setUsernameStatus] = useState<"idle" | "checking" | "available" | "taken">("idle");
@@ -53,45 +50,6 @@ export default function ProfilePage() {
     pingHealth();
   }, []);
   useEffect(() => {
-    const worker = new Worker(new URL("../../workers/ocr.worker.ts", import.meta.url));
-    ocrWorkerRef.current = worker;
-    worker.onmessage = async (event: MessageEvent) => {
-      const data = event.data as { type: string; text?: string; error?: string };
-      if (data.type === "result") {
-        const extracted = (data.text || "").trim();
-        if (extracted.length < 30) {
-          setResumeBusy(false);
-          setError("Could not read enough text from that file.");
-          return;
-        }
-        try {
-          const token = await getIdToken();
-          if (!token) throw new Error("Session expired");
-          const norm = await normalizeResume(token, extracted, "ocria-nano-1");
-          if (user) updateCachedResume(user.uid, norm.parsed_json);
-          setHasSavedResume(true);
-          setResumeNotice("Resume replaced and saved.");
-        } catch (err) {
-          setError(err instanceof Error ? err.message : "Could not update resume");
-        } finally {
-          setResumeBusy(false);
-        }
-        return;
-      }
-      if (data.type === "error") {
-        setResumeBusy(false);
-        setError(data.error || "Could not scan resume");
-      }
-    };
-    return () => {
-      worker.terminate();
-    };
-  }, [getIdToken, user]);
-  useEffect(() => {
-    if (!loading && !user) {
-      router.replace("/auth");
-      return;
-    }
     if (!user) return;
     let active = true;
     const hydrate = (u: {
@@ -142,7 +100,7 @@ export default function ProfilePage() {
     return () => {
       active = false;
     };
-  }, [loading, user, getIdToken, router]);
+  }, [user, getIdToken]);
   useEffect(() => {
     const cleaned = username.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
     if (cleaned.length < 3) {
@@ -231,9 +189,24 @@ export default function ProfilePage() {
       }
       return;
     }
-    if (!ocrWorkerRef.current) return;
-    const buffer = await file.arrayBuffer();
-    ocrWorkerRef.current.postMessage({ type: "parse", bytes: buffer }, [buffer]);
+    try {
+      const buffer = await file.arrayBuffer();
+      const extracted = await parseResumeWithOcr(buffer);
+      if (extracted.length < 30) {
+        setError("Could not read enough text from that file.");
+        return;
+      }
+      const token = await getIdToken();
+      if (!token) throw new Error("Session expired");
+      const norm = await normalizeResume(token, extracted, "ocria-nano-1");
+      if (user) updateCachedResume(user.uid, norm.parsed_json);
+      setHasSavedResume(true);
+      setResumeNotice("Resume replaced and saved.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update resume");
+    } finally {
+      setResumeBusy(false);
+    }
   };
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -281,7 +254,7 @@ export default function ProfilePage() {
     .map((w) => w[0].toUpperCase())
     .join("");
   return (
-    <AppShell>
+    <>
       {fetching ? (
         <FormSkeleton />
       ) : (
@@ -647,6 +620,6 @@ export default function ProfilePage() {
           </form>
         </div>
       )}
-    </AppShell>
+    </>
   );
 }

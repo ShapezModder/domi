@@ -1,7 +1,6 @@
 "use client";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { CameraMicRecorder } from "@/components/CameraMicRecorder";
 import { EvaluationCard } from "@/components/EvaluationCard";
@@ -119,19 +118,13 @@ export default function LiveInterviewPage() {
     setCurrentTurn(res.current_turn);
   };
   if (busy) {
-    return (
-      <AppShell>
-        <RoomSkeleton />
-      </AppShell>
-    );
+    return <RoomSkeleton />;
   }
   if (error && !interview) {
     return (
-      <AppShell>
-        <div className="mx-auto max-w-2xl rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-status-fail">
-          {error}
-        </div>
-      </AppShell>
+      <div className="mx-auto max-w-2xl rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-status-fail">
+        {error}
+      </div>
     );
   }
   const activeQuestionNumber = currentTurn ? currentTurn.turn_index + 1 : turns.length;
@@ -141,8 +134,7 @@ export default function LiveInterviewPage() {
     router.push("/dashboard");
   };
   return (
-    <AppShell>
-      <div className="space-y-6">
+    <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
           <div>
             <p className="font-mono text-xs text-ink-muted">
@@ -243,6 +235,5 @@ export default function LiveInterviewPage() {
           </div>
         )}
       </div>
-    </AppShell>
   );
 }

@@ -14,15 +14,15 @@
   --fy-100: color-mix(in oklab, var(--fy-a) 13%, #fff);
   --fy-deep: color-mix(in srgb, var(--fy-950) 55%, #000);
   --fy-swirl: color-mix(in srgb, var(--fy-400) 22%, transparent);
-  --fy-shadow: 0 1px 2px rgb(19 26 21 / 0.04), 0 8px 24px -12px rgb(19 26 21 / 0.1);
-  --bg-canvas: #e9ebe9;
-  --bg-surface: #fdfdfc;
-  --bg-inset: #f5f6f5;
+  --fy-shadow: 0 1px 2px rgb(19 26 21 / 0.04), 0 8px 24px -12px rgb(19 26 21 / 0.08);
+  --bg-canvas: #ffffff;
+  --bg-surface: #ffffff;
+  --bg-inset: #f6f8f7;
   --ink-primary: #131a15;
-  --ink-secondary: #646d67;
+  --ink-secondary: #5c6660;
   --ink-muted: #6c756f;
-  --border-default: #e3e7e4;
-  --border-strong: #cfd6d1;
+  --border-default: #e4eae6;
+  --border-strong: #cdd7d1;
   --accent-primary: #1d7347;
   --accent-hover: #165b38;
   --accent-tint: #eaf4ee;
@@ -104,6 +104,22 @@ body {
 }
 .fy-step-in {
   animation: fyStepIn 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes fyPageIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.fy-page-in {
+  animation: fyPageIn 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.fy-scroll-stage {
+  scrollbar-gutter: stable;
 }
 @media (prefers-reduced-motion: reduce) {
   *,

@@ -1,19 +1,18 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { AppShell } from "@/components/AppShell";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { OnboardingWizard } from "@/components/OnboardingWizard";
 import { FormSkeleton } from "@/components/PageSkeleton";
 import { createInterview, fetchProfile, normalizeResume, pingHealth } from "@/lib/api";
 import { getCachedProfile, setCachedProfile, updateCachedResume } from "@/lib/dataCache";
+import { parseResumeWithOcr } from "@/lib/ocrClient";
 import { EMPTY_RESUME, heuristicParseResumeText } from "@/lib/resumeParser";
 import { ROLES, SUGGESTED_INTERESTS, type DifficultyLevel, type InterviewMode, type ResumeJSON, type UserProfile } from "@/lib/types";
 export default function InterviewSetupPage() {
   const router = useRouter();
-  const { user, loading, getIdToken } = useAuth();
-  const ocrWorkerRef = useRef<Worker | null>(null);
+  const { user, getIdToken } = useAuth();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [role, setRole] = useState<string>(ROLES[0]);
   const [difficulty, setDifficulty] = useState<DifficultyLevel>("intermediate");
@@ -32,10 +31,6 @@ export default function InterviewSetupPage() {
     pingHealth();
   }, []);
   useEffect(() => {
-    if (!loading && !user) {
-      router.replace("/auth");
-      return;
-    }
     if (!user) return;
     let active = true;
     const cached = getCachedProfile(user.uid);
@@ -79,48 +74,7 @@ export default function InterviewSetupPage() {
     return () => {
       active = false;
     };
-  }, [loading, user, getIdToken, router]);
-  useEffect(() => {
-    const worker = new Worker(new URL("../../../workers/ocr.worker.ts", import.meta.url));
-    ocrWorkerRef.current = worker;
-    worker.onmessage = async (event: MessageEvent) => {
-      const data = event.data as { type: string; status?: string; text?: string; error?: string };
-      if (data.type === "result") {
-        const extractedText = (data.text || "").trim();
-        if (extractedText.length < 30) {
-          setOcrStatus("error");
-          setOcrDetail("No readable text found in this document.");
-          return;
-        }
-        try {
-          const token = await getIdToken();
-          if (token) {
-            const normalized = await normalizeResume(token, extractedText, "ocria-nano-1");
-            setResumeJson(normalized.parsed_json);
-            if (user) updateCachedResume(user.uid, normalized.parsed_json);
-          } else {
-            setResumeJson(heuristicParseResumeText(extractedText));
-          }
-          setHasSavedResume(true);
-          setOcrStatus("done");
-          setOcrDetail("New resume saved and replaced your previous resume.");
-        } catch {
-          setResumeJson(heuristicParseResumeText(extractedText));
-          setHasSavedResume(true);
-          setOcrStatus("done");
-          setOcrDetail("Resume updated locally for this session.");
-        }
-        return;
-      }
-      if (data.type === "error") {
-        setOcrStatus("error");
-        setOcrDetail(data.error || "Could not process this file.");
-      }
-    };
-    return () => {
-      worker.terminate();
-    };
-  }, [getIdToken, user]);
+  }, [user, getIdToken]);
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -151,11 +105,31 @@ export default function InterviewSetupPage() {
       }
       return;
     }
-    if (!ocrWorkerRef.current) return;
     setOcrStatus("running");
     setOcrDetail("Updating your saved resume...");
-    const buffer = await file.arrayBuffer();
-    ocrWorkerRef.current.postMessage({ type: "parse", bytes: buffer }, [buffer]);
+    try {
+      const buffer = await file.arrayBuffer();
+      const extractedText = await parseResumeWithOcr(buffer);
+      if (extractedText.length < 30) {
+        setOcrStatus("error");
+        setOcrDetail("No readable text found in this document.");
+        return;
+      }
+      const token = await getIdToken();
+      if (token) {
+        const normalized = await normalizeResume(token, extractedText, "ocria-nano-1");
+        setResumeJson(normalized.parsed_json);
+        if (user) updateCachedResume(user.uid, normalized.parsed_json);
+      } else {
+        setResumeJson(heuristicParseResumeText(extractedText));
+      }
+      setHasSavedResume(true);
+      setOcrStatus("done");
+      setOcrDetail("New resume saved and replaced your previous resume.");
+    } catch {
+      setOcrStatus("error");
+      setOcrDetail("Could not process this file.");
+    }
   };
   const toggleInterest = (item: string) => {
     setInterests((prev) =>
@@ -191,7 +165,7 @@ export default function InterviewSetupPage() {
   };
   const needsOnboarding = Boolean(profile && !profile.onboarding_completed);
   return (
-    <AppShell>
+    <>
       {initializing ? (
         <FormSkeleton />
       ) : needsOnboarding && profile ? (
@@ -444,6 +418,6 @@ export default function InterviewSetupPage() {
             </form>
         </div>
       )}
-    </AppShell>
+    </>
   );
 }

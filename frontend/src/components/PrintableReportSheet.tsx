@@ -54,7 +54,7 @@ export function PrintableReportSheet({
           {formattedDate && <p className="mt-0.5 text-xs text-[#52514e]">Issued {formattedDate}</p>}
         </div>
       </header>
-      <div className="mt-5 grid grid-cols-4 gap-3 border border-[#d4d4d0] bg-[#faf9f6] p-4 text-xs">
+      <div className="mt-5 grid grid-cols-4 gap-3 border border-[#d4d4d0] bg-[#f6f8f7] p-4 text-xs">
         <div>
           <p className="uppercase tracking-wider text-[#7a7872]">Candidate</p>
           <p className="mt-1 font-semibold text-[#141413]">{candidateName || "Candidate"}</p>

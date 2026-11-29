@@ -51,11 +51,18 @@ async function requestJson<T>(
   }
   return data as T;
 }
+let lastHealthPingAt = 0;
 export async function pingHealth(): Promise<boolean> {
+  const now = Date.now();
+  if (now - lastHealthPingAt < 60000) {
+    return true;
+  }
+  lastHealthPingAt = now;
   try {
     const res = await fetch(`${API_BASE}/api/health`, { method: "GET" });
     return res.ok;
   } catch {
+    lastHealthPingAt = 0;
     return false;
   }
 }

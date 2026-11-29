@@ -14,6 +14,7 @@
     "@llamaindex/liteparse-wasm": "latest",
     "firebase": "^11.4.0",
     "kokoro-js": "^1.2.1",
+    "motion": "^14.14.0",
     "next": "^15.2.4",
     "qrcode.react": "^4.2.0",
     "react": "^19.0.0",

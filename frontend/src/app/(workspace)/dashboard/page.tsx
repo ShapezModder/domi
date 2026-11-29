@@ -1,8 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { OnboardingWizard } from "@/components/OnboardingWizard";
 import { DashboardSkeleton } from "@/components/PageSkeleton";
@@ -12,8 +10,7 @@ import type { InterviewSession, UserProfile } from "@/lib/types";
 type StatusFilter = "all" | "completed" | "in_progress";
 const DAY_LABELS = ["S", "M", "T", "W", "T", "F", "S"];
 export default function DashboardPage() {
-  const router = useRouter();
-  const { user, loading, getIdToken } = useAuth();
+  const { user, getIdToken } = useAuth();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [hasSavedResume, setHasSavedResume] = useState(false);
   const [interviews, setInterviews] = useState<InterviewSession[]>([]);
@@ -25,10 +22,6 @@ export default function DashboardPage() {
     pingHealth();
   }, []);
   useEffect(() => {
-    if (!loading && !user) {
-      router.replace("/auth");
-      return;
-    }
     if (!user) return;
     let active = true;
     const cachedProf = getCachedProfile(user.uid);
@@ -62,7 +55,7 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [loading, user, getIdToken, router]);
+  }, [user, getIdToken]);
   const completed = useMemo(
     () => interviews.filter((i) => i.status === "completed" && i.overall_score !== null),
     [interviews]
@@ -109,7 +102,7 @@ export default function DashboardPage() {
   const activeSession = inProgress[0] || null;
   const needsOnboarding = Boolean(profile && !profile.onboarding_completed);
   return (
-    <AppShell>
+    <>
       {busy && !profile ? (
         <DashboardSkeleton />
       ) : needsOnboarding && profile ? (
@@ -219,9 +212,8 @@ export default function DashboardPage() {
                       <div
                         title={`${bar.count} session(s)`}
                         style={{ height: `${bar.pct}%` }}
-                        className={`w-full rounded-t-lg transition-all ${
-                          bar.active ? "bg-accent" : "bg-inset"
-                        }`}
+                        className={`w-full rounded-t-lg transition-all ${bar.active ? "bg-accent" : "bg-inset"
+                          }`}
                       />
                     </div>
                     <span className="font-mono text-xs text-ink-muted">{bar.label}</span>
@@ -295,11 +287,10 @@ export default function DashboardPage() {
                     key={tab}
                     type="button"
                     onClick={() => setStatusFilter(tab)}
-                    className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                      statusFilter === tab
+                    className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${statusFilter === tab
                         ? "bg-accent-tint text-accent"
                         : "text-ink-secondary hover:bg-inset"
-                    }`}
+                      }`}
                   >
                     {tab === "all" ? "All" : tab === "completed" ? "Completed" : "In Progress"}
                   </button>
@@ -348,11 +339,10 @@ export default function DashboardPage() {
                           </td>
                           <td className="px-5 py-3.5">
                             <span
-                              className={`rounded-md px-2.5 py-0.5 text-xs font-medium capitalize ${
-                                item.status === "completed"
+                              className={`rounded-md px-2.5 py-0.5 text-xs font-medium capitalize ${item.status === "completed"
                                   ? "bg-accent-tint text-accent"
                                   : "bg-[#fdf3e2] text-[#b06d0a]"
-                              }`}
+                                }`}
                             >
                               {item.status.replace("_", " ")}
                             </span>
@@ -408,6 +398,6 @@ export default function DashboardPage() {
           </section>
         </div>
       )}
-    </AppShell>
+    </>
   );
 }

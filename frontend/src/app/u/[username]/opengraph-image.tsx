@@ -38,7 +38,7 @@ export default async function Image({ params }: { params: Promise<{ username: st
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
-          backgroundColor: "#e9ebe9",
+          backgroundColor: "#ffffff",
           padding: "56px",
           fontFamily: "sans-serif",
           color: "#131a15",
@@ -51,9 +51,9 @@ export default async function Image({ params }: { params: Promise<{ username: st
             justifyContent: "space-between",
             width: "100%",
             height: "100%",
-            backgroundColor: "#fdfdfc",
+            backgroundColor: "#ffffff",
             borderRadius: "28px",
-            border: "2px solid #e3e7e4",
+            border: "2px solid #e4eae6",
             padding: "52px",
           }}
         >

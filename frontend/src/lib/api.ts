@@ -90,7 +90,11 @@ export async function pingHealth(): Promise<boolean> {
   }
   lastHealthPingAt = now;
   try {
-    const res = await fetch(apiUrl("/api/health"), { method: "GET" });
+    const res = await fetch(apiUrl("/api/health"), {
+      method: "GET",
+      cache: "no-store",
+      keepalive: true,
+    });
     return res.ok;
   } catch {
     lastHealthPingAt = 0;

@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, signOut, updateProfile, type User } from "firebase/auth";
 import { getFirebaseAuth, googleProvider, isFirebaseConfigured } from "@/lib/firebase";
+import { pingHealth } from "@/lib/api";
 import { clearSessionCache } from "@/lib/dataCache";
 interface AuthContextValue {
   user: User | null;
@@ -19,6 +20,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const configured = isFirebaseConfigured();
   useEffect(() => {
+    void pingHealth();
     const auth = getFirebaseAuth();
     if (!auth) {
       setLoading(false);

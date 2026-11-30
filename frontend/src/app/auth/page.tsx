@@ -107,15 +107,15 @@ function AuthContent() {
     <AppShell fullBleed>
       <div className="flex min-h-[calc(100dvh-4rem)] items-center justify-center px-3 py-2 sm:px-6 md:py-6">
         <div className="grid w-full max-w-4xl overflow-hidden rounded-[20px] border border-line bg-surface shadow-[0_24px_60px_-28px_rgba(19,26,21,0.2)] md:min-h-[560px] md:grid-cols-12 md:rounded-[24px]">
-          <div className="flex flex-col items-center justify-center border-b border-line bg-white px-4 py-2 text-center md:col-span-6 md:border-b-0 md:border-r md:p-8">
+          <div className="flex flex-col items-center justify-center border-b border-line bg-white px-4 py-1.5 text-center md:col-span-6 md:border-b-0 md:border-r md:p-6">
             <Image
               src="/domi.webp"
               alt="domi AI interview assistant walkthrough animation"
-              width={1140}
-              height={350}
+              width={1400}
+              height={786}
               unoptimized
               priority
-              className="h-11 w-auto object-contain select-none sm:h-14 md:h-auto md:w-full md:max-w-[340px]"
+              className="h-24 w-auto object-contain select-none sm:h-28 md:h-auto md:w-full md:max-w-[380px]"
             />
           </div>
           <div className="flex flex-col justify-start px-4 py-3 sm:p-5 md:col-span-6 md:p-7">

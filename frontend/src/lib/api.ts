@@ -21,7 +21,7 @@ import type {
   UserProfile,
   VerifiedReportMeta,
 } from "./types";
-const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").trim().replace(/\/+$/, "");
+import { apiUrl } from "./apiBase";
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -44,7 +44,7 @@ async function requestJson<T>(
   let response: Response | null = null;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
-      response = await fetch(`${API_BASE}${path}`, {
+      response = await fetch(apiUrl(path), {
         ...init,
         headers,
       });
@@ -57,6 +57,9 @@ async function requestJson<T>(
       if (attempt + 1 < maxAttempts) {
         await new Promise((resolve) => setTimeout(resolve, 1400));
         continue;
+      }
+      if (err instanceof TypeError) {
+        throw new ApiError("Could not reach the API server. Please wait a moment and try again.", 503);
       }
       throw err;
     }
@@ -87,7 +90,7 @@ export async function pingHealth(): Promise<boolean> {
   }
   lastHealthPingAt = now;
   try {
-    const res = await fetch(`${API_BASE}/api/health`, { method: "GET" });
+    const res = await fetch(apiUrl("/api/health"), { method: "GET" });
     return res.ok;
   } catch {
     lastHealthPingAt = 0;
@@ -246,7 +249,7 @@ export async function verifyPublicReport(code: string): Promise<PublicVerifiedRe
   });
 }
 export async function synthesizeSpeech(token: string, text: string): Promise<Blob> {
-  const response = await fetch(`${API_BASE}/api/tts`, {
+  const response = await fetch(apiUrl("/api/tts"), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -394,7 +397,7 @@ export async function completePublicInviteAttempt(
 }
 export async function synthesizePublicInviteSpeech(inviteToken: string, text: string): Promise<Blob> {
   const response = await fetch(
-    `${API_BASE}/api/public/invites/${encodeURIComponent(inviteToken)}/tts`,
+    apiUrl(`/api/public/invites/${encodeURIComponent(inviteToken)}/tts`),
     {
       method: "POST",
       headers: {

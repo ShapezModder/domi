@@ -1,11 +1,11 @@
 import { ImageResponse } from "next/og";
+import { apiUrl } from "@/lib/apiBase";
 import type { PublicProfile } from "@/lib/types";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
-const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
 async function loadPublicProfile(username: string): Promise<PublicProfile | null> {
   try {
-    const res = await fetch(`${API_BASE}/api/profile/public/${encodeURIComponent(username)}`, {
+    const res = await fetch(apiUrl(`/api/profile/public/${encodeURIComponent(username)}`), {
       cache: "no-store",
     });
     if (!res.ok) return null;

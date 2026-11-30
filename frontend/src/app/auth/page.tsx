@@ -55,12 +55,12 @@ function AuthContent() {
     [getIdToken, router]
   );
   useEffect(() => {
-    if (!loading && user && !manualAuthInFlight.current) {
+    if (!loading && user && !manualAuthInFlight.current && !error) {
       routeAuthenticatedUser(undefined, false).catch(() => {
         router.replace(portal === "enterprise" ? "/enterprise" : "/dashboard");
       });
     }
-  }, [loading, user, portal, routeAuthenticatedUser, router]);
+  }, [loading, user, portal, error, routeAuthenticatedUser, router]);
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError("");

@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { apiUrl } from "@/lib/apiBase";
 import { canonicalUrl } from "@/lib/seo";
 import type { PublicProfile } from "@/lib/types";
-const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
 async function loadPublicProfile(username: string): Promise<PublicProfile | null> {
   try {
-    const res = await fetch(`${API_BASE}/api/profile/public/${encodeURIComponent(username)}`, {
+    const res = await fetch(apiUrl(`/api/profile/public/${encodeURIComponent(username)}`), {
       cache: "no-store",
     });
     if (!res.ok) return null;

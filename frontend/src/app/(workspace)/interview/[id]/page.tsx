@@ -280,7 +280,12 @@ export default function LiveInterviewPage() {
                     className="flex w-full items-center justify-between text-left text-xs font-medium text-ink-primary"
                   >
                     <span>
-                      Previous turn coaching ({lastEvaluation.scores.overall_score.toFixed(1)} / 10)
+                      Previous turn coaching (
+                      {lastEvaluation.scores?.overall_score !== null &&
+                      lastEvaluation.scores?.overall_score !== undefined
+                        ? `${lastEvaluation.scores.overall_score.toFixed(1)} / 10`
+                        : "Feedback"}
+                      )
                     </span>
                     <span className="text-accent">{showFeedback ? "Hide" : "Show"}</span>
                   </button>

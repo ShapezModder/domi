@@ -1,5 +1,5 @@
-import type { EvaluationResult } from "@/lib/types";
-const SCORE_LABELS: Array<{ key: keyof EvaluationResult["scores"]; label: string }> = [
+import type { EvaluationResult, EvaluationScores } from "@/lib/types";
+const SCORE_LABELS: Array<{ key: keyof EvaluationScores; label: string }> = [
   { key: "technical_correctness", label: "Technical correctness" },
   { key: "conceptual_understanding", label: "Conceptual depth" },
   { key: "clarity_of_explanation", label: "Clarity" },

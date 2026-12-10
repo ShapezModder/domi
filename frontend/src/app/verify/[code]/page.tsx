@@ -183,11 +183,12 @@ export default function PublicVerifyReportPage() {
                         <span className="font-mono text-xs uppercase tracking-wider text-ink-muted">
                           Question {turn.turn_index + 1} · {turn.pillar.replace("_", " ")} · {turn.focus_topic}
                         </span>
-                        {turn.evaluation && (
-                          <span className="rounded-md bg-accent-tint px-2.5 py-1 font-mono text-xs font-semibold text-accent">
-                            {turn.evaluation.scores.overall_score.toFixed(1)} / 10
-                          </span>
-                        )}
+                        {turn.evaluation?.scores?.overall_score !== null &&
+                          turn.evaluation?.scores?.overall_score !== undefined && (
+                            <span className="rounded-md bg-accent-tint px-2.5 py-1 font-mono text-xs font-semibold text-accent">
+                              {turn.evaluation.scores.overall_score.toFixed(1)} / 10
+                            </span>
+                          )}
                       </div>
                       <h3 className="mt-2 text-base font-medium text-ink-primary">{turn.question_text}</h3>
                       {turn.answer_transcript && (
@@ -220,47 +221,49 @@ export default function PublicVerifyReportPage() {
                               </span>
                             </div>
                           )}
-                          <div className="grid gap-2 text-xs sm:grid-cols-3 lg:grid-cols-6">
-                            <div className="rounded-lg border border-line bg-inset px-3 py-2">
-                              <span className="text-ink-muted">Technical</span>
-                              <p className="mt-0.5 font-mono font-semibold text-ink-primary">
-                                {turn.evaluation.scores.technical_correctness.toFixed(1)}
-                              </p>
+                          {turn.evaluation.scores && (
+                            <div className="grid gap-2 text-xs sm:grid-cols-3 lg:grid-cols-6">
+                              <div className="rounded-lg border border-line bg-inset px-3 py-2">
+                                <span className="text-ink-muted">Technical</span>
+                                <p className="mt-0.5 font-mono font-semibold text-ink-primary">
+                                  {Number(turn.evaluation.scores.technical_correctness ?? 0).toFixed(1)}
+                                </p>
+                              </div>
+                              <div className="rounded-lg border border-line bg-inset px-3 py-2">
+                                <span className="text-ink-muted">Depth</span>
+                                <p className="mt-0.5 font-mono font-semibold text-ink-primary">
+                                  {Number(turn.evaluation.scores.conceptual_understanding ?? 0).toFixed(1)}
+                                </p>
+                              </div>
+                              <div className="rounded-lg border border-line bg-inset px-3 py-2">
+                                <span className="text-ink-muted">Clarity</span>
+                                <p className="mt-0.5 font-mono font-semibold text-ink-primary">
+                                  {Number(turn.evaluation.scores.clarity_of_explanation ?? 0).toFixed(1)}
+                                </p>
+                              </div>
+                              <div className="rounded-lg border border-line bg-inset px-3 py-2">
+                                <span className="text-ink-muted">Complete</span>
+                                <p className="mt-0.5 font-mono font-semibold text-ink-primary">
+                                  {Number(turn.evaluation.scores.completeness ?? 0).toFixed(1)}
+                                </p>
+                              </div>
+                              <div className="rounded-lg border border-line bg-inset px-3 py-2">
+                                <span className="text-ink-muted">Smoothness</span>
+                                <p className="mt-0.5 font-mono font-semibold text-ink-primary">
+                                  {Number(turn.evaluation.scores.smoothness_and_confidence ?? 0).toFixed(1)}
+                                </p>
+                              </div>
+                              {turn.evaluation.scores.ethical_correctness !== null &&
+                                turn.evaluation.scores.ethical_correctness !== undefined && (
+                                  <div className="rounded-lg border border-line bg-inset px-3 py-2">
+                                    <span className="text-ink-muted">Ethics</span>
+                                    <p className="mt-0.5 font-mono font-semibold text-ink-primary">
+                                      {turn.evaluation.scores.ethical_correctness.toFixed(1)}
+                                    </p>
+                                  </div>
+                                )}
                             </div>
-                            <div className="rounded-lg border border-line bg-inset px-3 py-2">
-                              <span className="text-ink-muted">Depth</span>
-                              <p className="mt-0.5 font-mono font-semibold text-ink-primary">
-                                {turn.evaluation.scores.conceptual_understanding.toFixed(1)}
-                              </p>
-                            </div>
-                            <div className="rounded-lg border border-line bg-inset px-3 py-2">
-                              <span className="text-ink-muted">Clarity</span>
-                              <p className="mt-0.5 font-mono font-semibold text-ink-primary">
-                                {turn.evaluation.scores.clarity_of_explanation.toFixed(1)}
-                              </p>
-                            </div>
-                            <div className="rounded-lg border border-line bg-inset px-3 py-2">
-                              <span className="text-ink-muted">Complete</span>
-                              <p className="mt-0.5 font-mono font-semibold text-ink-primary">
-                                {turn.evaluation.scores.completeness.toFixed(1)}
-                              </p>
-                            </div>
-                            <div className="rounded-lg border border-line bg-inset px-3 py-2">
-                              <span className="text-ink-muted">Smoothness</span>
-                              <p className="mt-0.5 font-mono font-semibold text-ink-primary">
-                                {turn.evaluation.scores.smoothness_and_confidence.toFixed(1)}
-                              </p>
-                            </div>
-                            {turn.evaluation.scores.ethical_correctness !== null &&
-                              turn.evaluation.scores.ethical_correctness !== undefined && (
-                                <div className="rounded-lg border border-line bg-inset px-3 py-2">
-                                  <span className="text-ink-muted">Ethics</span>
-                                  <p className="mt-0.5 font-mono font-semibold text-ink-primary">
-                                    {turn.evaluation.scores.ethical_correctness.toFixed(1)}
-                                  </p>
-                                </div>
-                              )}
-                          </div>
+                          )}
                           <div className="grid gap-3 text-xs md:grid-cols-2">
                             <div>
                               <p className="font-semibold text-status-pass">Strengths</p>

@@ -121,12 +121,14 @@ export default function FinalReportPage() {
                   {sanitizeExecutiveSummary(report.executive_summary)}
                 </p>
               </div>
-              <div className="rounded-xl border border-line bg-accent-tint px-6 py-4 text-center">
-                <div className="font-mono text-3xl font-semibold tabular-nums text-accent">
-                  {report.overall_score.toFixed(1)}
+              {report.overall_score !== null && report.overall_score !== undefined && (
+                <div className="rounded-xl border border-line bg-accent-tint px-6 py-4 text-center">
+                  <div className="font-mono text-3xl font-semibold tabular-nums text-accent">
+                    {report.overall_score.toFixed(1)}
+                  </div>
+                  <div className="text-xs font-medium text-ink-secondary">out of 10</div>
                 </div>
-                <div className="text-xs font-medium text-ink-secondary">out of 10</div>
-              </div>
+              )}
             </div>
             <section className="rounded-xl border border-line bg-surface p-6">
               <h2 className="text-base font-semibold text-ink-primary">Dimension breakdown</h2>

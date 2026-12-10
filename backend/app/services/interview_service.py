@@ -19,7 +19,16 @@ def has_substantial_resume(resume: ResumeJSON) -> bool:
         or len((resume.summary or "").strip()) >= 20
         or len((resume.education or "").strip()) >= 10
     )
-def plan_interview_stages(total_questions: int, resume: ResumeJSON) -> list[tuple[InterviewStage, QuestionPillar]]:
+def plan_interview_stages(
+    total_questions: int,
+    resume: ResumeJSON,
+    has_custom_context: bool = False,
+) -> list[tuple[InterviewStage, QuestionPillar]]:
+    if has_custom_context:
+        stages: list[tuple[InterviewStage, QuestionPillar]] = [("custom_opening", "domain")]
+        for idx in range(1, total_questions):
+            stages.append((f"custom_followup_{idx}", "domain"))
+        return stages[:total_questions]
     has_projects = bool(resume.projects)
     full_flow: list[tuple[InterviewStage, QuestionPillar]] = [
         ("intro", "resume" if has_substantial_resume(resume) else "teamwork"),
@@ -114,6 +123,46 @@ def compute_overall_score(scores: EvaluationScores, pillar: Optional[QuestionPil
             + scores.smoothness_and_confidence * 0.10
         )
     return round(weighted, 2)
+def normalize_no_eval_payload(raw_eval: dict[str, Any]) -> EvaluationResult:
+    sample_answer = str(
+        raw_eval.get("improved_sample_answer")
+        or "A strong response should directly reference the key concepts and details from the provided session context."
+    ).strip()[:2500]
+    if len(sample_answer) < 10:
+        sample_answer = "A strong response should directly reference the key concepts and details from the provided session context."
+    return EvaluationResult(
+        evaluation_enabled=False,
+        scores=None,
+        strengths=[],
+        areas_of_improvement=[],
+        delivery_feedback="",
+        ethical_assessment=None,
+        improved_sample_answer=sample_answer,
+    )
+
+
+def build_no_eval_final_report(
+    questions_answered: int,
+    integrity: Optional[IntegrityReportSummary] = None,
+) -> FinalReport:
+    return FinalReport(
+        evaluation_enabled=False,
+        overall_score=None,
+        dimension_averages={},
+        executive_summary=(
+            f"Session completed with {questions_answered} question(s) recorded. "
+            "Candidate evaluation was disabled by the organizer; this report contains only the "
+            "questions asked, participant responses, context-grounded suggested answers, and the proctoring integrity audit."
+        ),
+        top_strengths=[],
+        priority_gaps=[],
+        communication_and_confidence_summary="",
+        ethical_readiness_summary="",
+        preparation_recommendations=[],
+        integrity=integrity,
+    )
+
+
 def normalize_evaluation_payload(raw_eval: dict[str, Any], pillar: QuestionPillar) -> EvaluationResult:
     raw_scores = raw_eval.get("scores") if isinstance(raw_eval.get("scores"), dict) else {}
     ethical_raw = raw_scores.get("ethical_correctness")

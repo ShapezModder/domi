@@ -577,23 +577,33 @@ export default function CandidateInvitePage() {
                   className={`mt-5 rounded-xl border p-4 ${
                     isSubstantialResume(resumeJson)
                       ? "border-emerald-200 bg-emerald-50/45"
-                      : "border-dashed border-amber-300 bg-amber-50/40"
+                      : invite.has_custom_context || invite.evaluate_candidate === false
+                        ? "border-line bg-inset/40"
+                        : "border-dashed border-amber-300 bg-amber-50/40"
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <div className="flex items-center gap-2">
                         <p className="text-xs font-semibold text-ink-primary">
-                          Upload your resume *
+                          {invite.has_custom_context || invite.evaluate_candidate === false
+                            ? "Upload your resume (optional)"
+                            : "Upload your resume *"}
                         </p>
                         <span
                           className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
                             isSubstantialResume(resumeJson)
                               ? "bg-emerald-100 text-status-pass"
-                              : "bg-amber-100 text-status-warn"
+                              : invite.has_custom_context || invite.evaluate_candidate === false
+                                ? "bg-inset text-ink-secondary"
+                                : "bg-amber-100 text-status-warn"
                           }`}
                         >
-                          {isSubstantialResume(resumeJson) ? "Uploaded" : "Mandatory"}
+                          {isSubstantialResume(resumeJson)
+                            ? "Uploaded"
+                            : invite.has_custom_context || invite.evaluate_candidate === false
+                              ? "Optional"
+                              : "Mandatory"}
                         </span>
                       </div>
                       <p className="mt-0.5 text-[11px] text-ink-secondary">
@@ -640,13 +650,22 @@ export default function CandidateInvitePage() {
               <div className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-line pt-5">
                 <button
                   type="button"
-                  disabled={!can_attempt || resumeBusy || (!in_progress_attempt && !isSubstantialResume(resumeJson))}
+                  disabled={
+                    !can_attempt ||
+                    resumeBusy ||
+                    (!in_progress_attempt &&
+                      !invite.has_custom_context &&
+                      invite.evaluate_candidate !== false &&
+                      !isSubstantialResume(resumeJson))
+                  }
                   onClick={() => setStage("gate")}
                   className="fy-primary inline-flex h-11 items-center justify-center rounded-full px-7 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   {in_progress_attempt
                     ? "Run Check & Resume Attempt"
-                    : !isSubstantialResume(resumeJson)
+                    : !invite.has_custom_context &&
+                        invite.evaluate_candidate !== false &&
+                        !isSubstantialResume(resumeJson)
                       ? "Upload Resume Above to Continue"
                       : attempts_used > 0
                         ? `Run Environment Check & Start Attempt #${attempts_used + 1}`
@@ -679,7 +698,10 @@ export default function CandidateInvitePage() {
                             : "border border-line bg-inset text-ink-secondary hover:text-ink-primary"
                         }`}
                       >
-                        Attempt #{att.attempt_number} ({att.overall_score?.toFixed(1)}/10)
+                        Attempt #{att.attempt_number}{" "}
+                        {att.overall_score !== null && att.overall_score !== undefined
+                          ? `(${att.overall_score.toFixed(1)}/10)`
+                          : "(No Eval)"}
                       </button>
                     ))}
                   <button
@@ -694,58 +716,95 @@ export default function CandidateInvitePage() {
               <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-surface p-6">
                 <div className="max-w-2xl">
                   <p className="font-mono text-xs uppercase tracking-wider text-ink-muted">
-                    Attempt #{activeReport.attempt_number} · Overall readiness score
+                    Attempt #{activeReport.attempt_number} ·{" "}
+                    {activeReport.final_report.evaluation_enabled === false
+                      ? "Session overview (No Evaluation)"
+                      : "Overall readiness score"}
                   </p>
                   <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
                     {sanitizeExecutiveSummary(activeReport.final_report.executive_summary)}
                   </p>
                 </div>
-                <div className="rounded-xl border border-line bg-accent-tint px-6 py-4 text-center">
-                  <div className="font-mono text-3xl font-semibold tabular-nums text-accent">
-                    {activeReport.final_report.overall_score.toFixed(1)}
-                  </div>
-                  <div className="text-xs font-medium text-ink-secondary">out of 10</div>
-                </div>
-              </div>
-              <section className="rounded-xl border border-line bg-surface p-6">
-                <h3 className="text-base font-semibold text-ink-primary">Dimension breakdown</h3>
-                <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {Object.entries(activeReport.final_report.dimension_averages).map(([key, val]) => (
-                    <div key={key} className="rounded-lg border border-line bg-canvas p-4">
-                      <div className="flex items-center justify-between text-xs text-ink-secondary">
-                        <span>{DIMENSION_NAMES[key] || key}</span>
-                        <span className="font-mono font-semibold text-ink-primary">
-                          {Number(val).toFixed(1)} / 10
-                        </span>
+                {activeReport.final_report.evaluation_enabled !== false &&
+                  activeReport.final_report.overall_score !== null && (
+                    <div className="rounded-xl border border-line bg-accent-tint px-6 py-4 text-center">
+                      <div className="font-mono text-3xl font-semibold tabular-nums text-accent">
+                        {activeReport.final_report.overall_score.toFixed(1)}
                       </div>
-                      <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-inset">
-                        <div
-                          className="h-full rounded-full bg-accent"
-                          style={{ width: `${Math.min(100, Math.max(0, Number(val) * 10))}%` }}
-                        />
-                      </div>
+                      <div className="text-xs font-medium text-ink-secondary">out of 10</div>
                     </div>
-                  ))}
-                </div>
-              </section>
-              <div className="grid gap-4 md:grid-cols-2">
-                <section className="rounded-xl border border-line bg-surface p-6">
-                  <h3 className="text-sm font-semibold uppercase tracking-wider text-status-pass">Top strengths</h3>
-                  <ul className="mt-3 space-y-2 text-sm text-ink-primary">
-                    {activeReport.final_report.top_strengths.map((item, idx) => (
-                      <li key={idx}>• {item}</li>
-                    ))}
-                  </ul>
-                </section>
-                <section className="rounded-xl border border-line bg-surface p-6">
-                  <h3 className="text-sm font-semibold uppercase tracking-wider text-status-warn">Priority gaps</h3>
-                  <ul className="mt-3 space-y-2 text-sm text-ink-primary">
-                    {activeReport.final_report.priority_gaps.map((item, idx) => (
-                      <li key={idx}>• {item}</li>
-                    ))}
-                  </ul>
-                </section>
+                  )}
               </div>
+              {activeReport.final_report.evaluation_enabled !== false && (
+                <>
+                  <section className="rounded-xl border border-line bg-surface p-6">
+                    <h3 className="text-base font-semibold text-ink-primary">Dimension breakdown</h3>
+                    <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                      {Object.entries(activeReport.final_report.dimension_averages).map(([key, val]) => (
+                        <div key={key} className="rounded-lg border border-line bg-canvas p-4">
+                          <div className="flex items-center justify-between text-xs text-ink-secondary">
+                            <span>{DIMENSION_NAMES[key] || key}</span>
+                            <span className="font-mono font-semibold text-ink-primary">
+                              {Number(val).toFixed(1)} / 10
+                            </span>
+                          </div>
+                          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-inset">
+                            <div
+                              className="h-full rounded-full bg-accent"
+                              style={{ width: `${Math.min(100, Math.max(0, Number(val) * 10))}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <section className="rounded-xl border border-line bg-surface p-6">
+                      <h3 className="text-sm font-semibold uppercase tracking-wider text-status-pass">Top strengths</h3>
+                      <ul className="mt-3 space-y-2 text-sm text-ink-primary">
+                        {activeReport.final_report.top_strengths.map((item, idx) => (
+                          <li key={idx}>• {item}</li>
+                        ))}
+                      </ul>
+                    </section>
+                    <section className="rounded-xl border border-line bg-surface p-6">
+                      <h3 className="text-sm font-semibold uppercase tracking-wider text-status-warn">Priority gaps</h3>
+                      <ul className="mt-3 space-y-2 text-sm text-ink-primary">
+                        {activeReport.final_report.priority_gaps.map((item, idx) => (
+                          <li key={idx}>• {item}</li>
+                        ))}
+                      </ul>
+                    </section>
+                  </div>
+                </>
+              )}
+              {activeReport.final_report.evaluation_enabled === false && activeReport.turns.length > 0 && (
+                <section className="space-y-3">
+                  <h3 className="text-base font-semibold text-ink-primary">
+                    Questions, Your Answers &amp; Suggested Answers
+                  </h3>
+                  {activeReport.turns
+                    .filter((t) => Boolean(t.answer_transcript))
+                    .map((t) => (
+                      <article key={t.id} className="rounded-xl border border-line bg-surface p-5 space-y-2.5">
+                        <p className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+                          Question {t.turn_index + 1} · {t.focus_topic}
+                        </p>
+                        <p className="text-sm font-medium text-ink-primary">{t.question_text}</p>
+                        <div className="rounded-lg border border-line bg-canvas p-3 text-xs text-ink-secondary">
+                          <span className="font-semibold text-ink-primary">Your answer: </span>
+                          {t.answer_transcript}
+                        </div>
+                        {t.evaluation?.improved_sample_answer && (
+                          <div className="rounded-lg border border-line bg-accent-tint/50 p-3 text-xs text-ink-primary">
+                            <span className="font-semibold text-accent">Answer you could have given: </span>
+                            {t.evaluation.improved_sample_answer}
+                          </div>
+                        )}
+                      </article>
+                    ))}
+                </section>
+              )}
               <IntegrityAuditCard integrity={activeReport.final_report.integrity} />
               {activeReport.verified_report && verifyUrl && (
                 <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-surface p-6">

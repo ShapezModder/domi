@@ -67,7 +67,7 @@ async def get_public_invite(
     completed_attempts: list[dict[str, Any]] = []
     for idx, iv in enumerate(completed_interviews, start=1):
         turns = store.list_turns(iv["id"])
-        answered_turns = [t for t in turns if t.get("evaluation")]
+        answered_turns = [t for t in turns if t.get("evaluation") or t.get("answer_transcript") is not None]
         verified = store.get_verified_report_by_interview(iv["id"])
         report_json = dict(iv.get("final_report") or {}) if iv.get("final_report") else None
         if report_json and not report_json.get("integrity"):
@@ -117,6 +117,7 @@ async def get_public_invite(
             "candidate_name": invite["candidate_name"],
             "candidate_email": invite.get("candidate_email") or "",
             "role": invite["role"],
+            "domain": invite.get("domain") or "",
             "difficulty": invite["difficulty"],
             "interests": invite.get("interests") or [],
             "total_questions": int(invite.get("total_questions") or 6),
@@ -124,6 +125,11 @@ async def get_public_invite(
             "scheduled_at_ist_label": format_ist_datetime(invite["scheduled_at"]),
             "enforce_schedule": bool(invite.get("enforce_schedule", False)),
             "max_attempts": max_attempts,
+            "evaluate_candidate": bool(invite.get("evaluate_candidate", True)),
+            "has_custom_context": bool(
+                (invite.get("session_prompt") or "").strip()
+                or (isinstance(invite.get("context_json"), dict) and any(invite["context_json"].values()))
+            ),
             "notes": invite.get("notes") or "",
         },
         "attempts_used": attempts_used,
@@ -172,7 +178,12 @@ async def start_public_invite_attempt(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Interview opens at {format_ist_datetime(sched_utc)}. Please return closer to your scheduled time.",
             )
-    if not has_substantial_resume(body.resume_json):
+    has_custom_context = bool(
+        (invite.get("session_prompt") or "").strip()
+        or (isinstance(invite.get("context_json"), dict) and any(invite["context_json"].values()))
+    )
+    evaluate_candidate = bool(invite.get("evaluate_candidate", True))
+    if not has_custom_context and evaluate_candidate and not has_substantial_resume(body.resume_json):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Please upload your resume before starting the interview.",
@@ -191,6 +202,10 @@ async def start_public_invite_attempt(
         invite_id=invite["id"],
         attempt_number=len(completed) + 1,
         candidate_name=invite["candidate_name"],
+        domain=invite.get("domain") or "",
+        session_prompt=invite.get("session_prompt") or "",
+        context_json=invite.get("context_json") if isinstance(invite.get("context_json"), dict) else None,
+        evaluate_candidate=evaluate_candidate,
     )
 @router.post("/{invite_token}/attempts/{interview_id}/turns")
 async def submit_public_invite_turn(

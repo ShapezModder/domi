@@ -3,6 +3,7 @@ import type {
   DifficultyLevel,
   EnterpriseInviteDetailResponse,
   EnterpriseInviteSummary,
+  EnterpriseTemplate,
   EvaluationResult,
   FinalReport,
   GroqQuotaInfo,
@@ -16,6 +17,7 @@ import type {
   PublicProfile,
   PublicVerifiedReportResponse,
   ResumeJSON,
+  SessionContextJSON,
   SocialLink,
   SpeechMetrics,
   UserProfile,
@@ -294,6 +296,52 @@ export async function updateEnterpriseProfile(
     body: JSON.stringify(payload),
   });
 }
+export async function listEnterpriseTemplates(
+  token: string
+): Promise<{ templates: EnterpriseTemplate[] }> {
+  return requestJson("/api/enterprise/templates", token, { method: "GET" });
+}
+export interface EnterpriseTemplatePayload {
+  name: string;
+  domain: string;
+  role: string;
+  difficulty: DifficultyLevel;
+  interests: string[];
+  total_questions: number;
+  max_attempts: number;
+  session_prompt: string;
+  context_json: SessionContextJSON | null;
+  context_file_names: string[];
+  evaluate_candidate: boolean;
+  notes: string;
+}
+export async function createEnterpriseTemplate(
+  token: string,
+  payload: EnterpriseTemplatePayload
+): Promise<{ template: EnterpriseTemplate }> {
+  return requestJson("/api/enterprise/templates", token, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+export async function updateEnterpriseTemplate(
+  token: string,
+  templateId: string,
+  payload: EnterpriseTemplatePayload
+): Promise<{ template: EnterpriseTemplate }> {
+  return requestJson(`/api/enterprise/templates/${encodeURIComponent(templateId)}`, token, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+export async function deleteEnterpriseTemplate(
+  token: string,
+  templateId: string
+): Promise<{ deleted: boolean }> {
+  return requestJson(`/api/enterprise/templates/${encodeURIComponent(templateId)}`, token, {
+    method: "DELETE",
+  });
+}
 export async function listEnterpriseInvites(
   token: string
 ): Promise<{ invites: EnterpriseInviteSummary[] }> {
@@ -305,16 +353,37 @@ export async function createEnterpriseInvite(
     candidate_name: string;
     candidate_email: string;
     role: string;
+    domain?: string;
+    template_id?: string | null;
     difficulty: DifficultyLevel;
     interests: string[];
     total_questions: number;
     scheduled_at_ist: string;
     enforce_schedule: boolean;
     max_attempts: number;
+    session_prompt?: string;
+    context_json?: SessionContextJSON | null;
+    context_file_names?: string[];
+    evaluate_candidate?: boolean;
     notes: string;
   }
 ): Promise<{ invite: EnterpriseInviteSummary }> {
   return requestJson("/api/enterprise/invites", token, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+export async function createEnterpriseInvitesBatch(
+  token: string,
+  payload: {
+    template_id: string;
+    candidates: Array<{ candidate_name: string; candidate_email: string }>;
+    scheduled_at_ist: string;
+    enforce_schedule: boolean;
+    notes: string;
+  }
+): Promise<{ invites: EnterpriseInviteSummary[] }> {
+  return requestJson("/api/enterprise/invites/batch", token, {
     method: "POST",
     body: JSON.stringify(payload),
   });

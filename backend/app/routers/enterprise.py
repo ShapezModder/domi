@@ -5,8 +5,11 @@ from app.core.config import Settings, get_settings
 from app.core.database import BaseStore, get_store
 from app.core.security import AuthenticatedUser, get_current_user
 from app.schemas.models import (
+    EnterpriseBatchInviteCreateRequest,
     EnterpriseInviteCreateRequest,
     EnterpriseProfileUpdateRequest,
+    EnterpriseTemplateCreateRequest,
+    EnterpriseTemplateUpdateRequest,
 )
 from app.services.ist_time import format_ist_datetime, parse_ist_datetime
 from app.services.openface_service import build_integrity_report_summary, resolve_openface_binary
@@ -49,9 +52,11 @@ def _serialize_invite_summary(
     base: dict[str, Any] = {
         "id": invite["id"],
         "invite_token": invite["invite_token"],
+        "template_id": invite.get("template_id"),
         "candidate_name": invite["candidate_name"],
         "candidate_email": invite.get("candidate_email") or "",
         "role": invite["role"],
+        "domain": invite.get("domain") or "",
         "difficulty": invite["difficulty"],
         "interests": invite.get("interests") or [],
         "total_questions": int(invite.get("total_questions") or 6),
@@ -68,6 +73,10 @@ def _serialize_invite_summary(
         "latest_started_at_ist": format_ist_datetime(interviews[-1]["started_at"]) if interviews else "",
         "latest_completed_at_ist": format_ist_datetime(latest_completed.get("completed_at")) if latest_completed and latest_completed.get("completed_at") else "",
         "captures_count": all_captures_count,
+        "session_prompt": invite.get("session_prompt") or "",
+        "context_json": invite.get("context_json") or {},
+        "context_file_names": invite.get("context_file_names") or [],
+        "evaluate_candidate": bool(invite.get("evaluate_candidate", True)),
         "notes": invite.get("notes") or "",
         "created_at": invite.get("created_at") or "",
     }
@@ -139,6 +148,92 @@ async def update_enterprise_profile(
     updated = store.update_user_profile(user["id"], updates)
     completed_count, _ = get_user_interview_counts(store, user["id"])
     return {"user": sanitize_user_for_response(updated, completed_count=completed_count)}
+@router.post("/templates", status_code=status.HTTP_201_CREATED)
+async def create_enterprise_template(
+    body: EnterpriseTemplateCreateRequest,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    store: BaseStore = Depends(get_store),
+) -> dict[str, Any]:
+    user = _require_enterprise_user(store, auth_user)
+    created = store.create_enterprise_template(
+        {
+            "enterprise_user_id": user["id"],
+            "name": body.name,
+            "domain": body.domain,
+            "role": body.role or body.domain or "Custom Session",
+            "difficulty": body.difficulty,
+            "interests": body.interests,
+            "total_questions": body.total_questions,
+            "max_attempts": body.max_attempts,
+            "session_prompt": body.session_prompt,
+            "context_json": body.context_json.model_dump() if body.context_json else {},
+            "context_file_names": body.context_file_names,
+            "evaluate_candidate": body.evaluate_candidate,
+            "notes": body.notes,
+        }
+    )
+    return {"template": created}
+
+
+@router.get("/templates")
+async def list_enterprise_templates(
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    store: BaseStore = Depends(get_store),
+) -> dict[str, Any]:
+    user = _require_enterprise_user(store, auth_user)
+    templates = store.list_enterprise_templates(user["id"], limit=60)
+    return {"templates": templates}
+
+
+@router.put("/templates/{template_id}")
+async def update_enterprise_template(
+    template_id: str,
+    body: EnterpriseTemplateUpdateRequest,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    store: BaseStore = Depends(get_store),
+) -> dict[str, Any]:
+    user = _require_enterprise_user(store, auth_user)
+    existing = store.get_enterprise_template_by_id(template_id)
+    if not existing:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template not found")
+    if existing["enterprise_user_id"] != user["id"]:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to this template")
+    updated = store.update_enterprise_template(
+        template_id,
+        {
+            "name": body.name,
+            "domain": body.domain,
+            "role": body.role or body.domain or "Custom Session",
+            "difficulty": body.difficulty,
+            "interests": body.interests,
+            "total_questions": body.total_questions,
+            "max_attempts": body.max_attempts,
+            "session_prompt": body.session_prompt,
+            "context_json": body.context_json.model_dump() if body.context_json else {},
+            "context_file_names": body.context_file_names,
+            "evaluate_candidate": body.evaluate_candidate,
+            "notes": body.notes,
+        },
+    )
+    return {"template": updated}
+
+
+@router.delete("/templates/{template_id}")
+async def delete_enterprise_template(
+    template_id: str,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    store: BaseStore = Depends(get_store),
+) -> dict[str, Any]:
+    user = _require_enterprise_user(store, auth_user)
+    existing = store.get_enterprise_template_by_id(template_id)
+    if not existing:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template not found")
+    if existing["enterprise_user_id"] != user["id"]:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to this template")
+    store.delete_enterprise_template(template_id)
+    return {"deleted": True}
+
+
 @router.post("/invites", status_code=status.HTTP_201_CREATED)
 async def create_enterprise_invite(
     body: EnterpriseInviteCreateRequest,
@@ -159,24 +254,88 @@ async def create_enterprise_invite(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid scheduled IST date/time format.",
         )
+    template = None
+    if body.template_id:
+        template = store.get_enterprise_template_by_id(body.template_id)
+        if not template or template["enterprise_user_id"] != user["id"]:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Selected template not found")
     token = secrets.token_urlsafe(18)
+    context_dict = body.context_json.model_dump() if body.context_json else (template.get("context_json") if template else {})
     created = store.create_enterprise_invite(
         {
             "invite_token": token,
             "enterprise_user_id": user["id"],
+            "template_id": template["id"] if template else None,
             "candidate_name": body.candidate_name,
             "candidate_email": body.candidate_email,
             "role": body.role,
+            "domain": body.domain or (template.get("domain") if template else ""),
             "difficulty": body.difficulty,
             "interests": body.interests,
             "total_questions": body.total_questions,
             "scheduled_at": scheduled_utc.isoformat(),
             "enforce_schedule": body.enforce_schedule,
             "max_attempts": body.max_attempts,
+            "session_prompt": body.session_prompt or (template.get("session_prompt") if template else ""),
+            "context_json": context_dict or {},
+            "context_file_names": body.context_file_names or (template.get("context_file_names") if template else []),
+            "evaluate_candidate": body.evaluate_candidate,
             "notes": body.notes,
         }
     )
     return {"invite": _serialize_invite_summary(store, created)}
+
+
+@router.post("/invites/batch", status_code=status.HTTP_201_CREATED)
+async def create_enterprise_invites_batch(
+    body: EnterpriseBatchInviteCreateRequest,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    store: BaseStore = Depends(get_store),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    user = _require_enterprise_user(store, auth_user)
+    if not resolve_user_groq_key(user, settings):
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail="Add your Groq API key first to unlock creating interview links.",
+        )
+    template = store.get_enterprise_template_by_id(body.template_id)
+    if not template or template["enterprise_user_id"] != user["id"]:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Selected template not found")
+    try:
+        scheduled_utc = parse_ist_datetime(body.scheduled_at_ist)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid scheduled IST date/time format.",
+        )
+    created_invites: list[dict[str, Any]] = []
+    for cand in body.candidates:
+        token = secrets.token_urlsafe(18)
+        row = store.create_enterprise_invite(
+            {
+                "invite_token": token,
+                "enterprise_user_id": user["id"],
+                "template_id": template["id"],
+                "candidate_name": cand.candidate_name,
+                "candidate_email": cand.candidate_email,
+                "role": template.get("role") or template.get("domain") or template["name"],
+                "domain": template.get("domain") or "",
+                "difficulty": template.get("difficulty") or "intermediate",
+                "interests": template.get("interests") or [],
+                "total_questions": int(template.get("total_questions") or 6),
+                "scheduled_at": scheduled_utc.isoformat(),
+                "enforce_schedule": body.enforce_schedule,
+                "max_attempts": int(template.get("max_attempts") or 1),
+                "session_prompt": template.get("session_prompt") or "",
+                "context_json": template.get("context_json") or {},
+                "context_file_names": template.get("context_file_names") or [],
+                "evaluate_candidate": bool(template.get("evaluate_candidate", True)),
+                "notes": body.notes or template.get("notes") or "",
+            }
+        )
+        created_invites.append(_serialize_invite_summary(store, row))
+    return {"invites": created_invites}
 @router.get("/invites")
 async def list_enterprise_invites(
     auth_user: AuthenticatedUser = Depends(get_current_user),

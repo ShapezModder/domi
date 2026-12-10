@@ -91,20 +91,89 @@ class EnterpriseProfileUpdateRequest(BaseModel):
     @classmethod
     def strip_enterprise_text(cls, value: str) -> str:
         return value.strip()
+class ContextSection(BaseModel):
+    heading: str = Field(default="", max_length=200)
+    content: str = Field(default="", max_length=6000)
+    key_points: list[str] = Field(default_factory=list, max_length=25)
+
+
+class SessionContextJSON(BaseModel):
+    title: str = Field(default="", max_length=200)
+    source_files: list[str] = Field(default_factory=list, max_length=10)
+    summary: str = Field(default="", max_length=1500)
+    sections: list[ContextSection] = Field(default_factory=list, max_length=40)
+    key_terms: list[str] = Field(default_factory=list, max_length=40)
+    raw_excerpt: str = Field(default="", max_length=18000)
+
+
+class EnterpriseTemplateCreateRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=140)
+    domain: str = Field(default="", max_length=120)
+    role: str = Field(default="", max_length=80)
+    difficulty: DifficultyLevel = "intermediate"
+    interests: list[str] = Field(default_factory=list, max_length=8)
+    total_questions: int = Field(default=6, ge=3, le=12)
+    max_attempts: int = Field(default=1, ge=1, le=2)
+    session_prompt: str = Field(default="", max_length=3000)
+    context_json: Optional[SessionContextJSON] = None
+    context_file_names: list[str] = Field(default_factory=list, max_length=10)
+    evaluate_candidate: bool = True
+    notes: str = Field(default="", max_length=600)
+
+    @field_validator("name", "domain", "role", "session_prompt", "notes")
+    @classmethod
+    def strip_template_text(cls, value: str) -> str:
+        return value.strip()
+
+
+class EnterpriseTemplateUpdateRequest(EnterpriseTemplateCreateRequest):
+    pass
+
+
 class EnterpriseInviteCreateRequest(BaseModel):
     candidate_name: str = Field(min_length=2, max_length=120)
     candidate_email: str = Field(default="", max_length=160)
     role: str = Field(min_length=2, max_length=80)
+    domain: str = Field(default="", max_length=120)
+    template_id: Optional[str] = Field(default=None, max_length=64)
     difficulty: DifficultyLevel = "intermediate"
     interests: list[str] = Field(default_factory=list, max_length=8)
     total_questions: int = Field(default=6, ge=3, le=12)
     scheduled_at_ist: str = Field(min_length=10, max_length=64)
     enforce_schedule: bool = False
     max_attempts: int = Field(default=1, ge=1, le=2)
+    session_prompt: str = Field(default="", max_length=3000)
+    context_json: Optional[SessionContextJSON] = None
+    context_file_names: list[str] = Field(default_factory=list, max_length=10)
+    evaluate_candidate: bool = True
     notes: str = Field(default="", max_length=600)
-    @field_validator("candidate_name", "candidate_email", "role", "scheduled_at_ist", "notes")
+
+    @field_validator("candidate_name", "candidate_email", "role", "domain", "scheduled_at_ist", "session_prompt", "notes")
     @classmethod
     def strip_invite_text(cls, value: str) -> str:
+        return value.strip()
+
+
+class BatchCandidateEntry(BaseModel):
+    candidate_name: str = Field(min_length=2, max_length=120)
+    candidate_email: str = Field(default="", max_length=160)
+
+    @field_validator("candidate_name", "candidate_email")
+    @classmethod
+    def strip_entry(cls, value: str) -> str:
+        return value.strip()
+
+
+class EnterpriseBatchInviteCreateRequest(BaseModel):
+    template_id: str = Field(min_length=2, max_length=64)
+    candidates: list[BatchCandidateEntry] = Field(min_length=1, max_length=50)
+    scheduled_at_ist: str = Field(min_length=10, max_length=64)
+    enforce_schedule: bool = False
+    notes: str = Field(default="", max_length=600)
+
+    @field_validator("scheduled_at_ist", "notes")
+    @classmethod
+    def strip_batch_text(cls, value: str) -> str:
         return value.strip()
 class ResumeProject(BaseModel):
     name: str = Field(default="", max_length=120)
@@ -249,18 +318,19 @@ class TurnSubmitRequest(BaseModel):
             raise ValueError("Answer must be at least 10 characters long")
         return cleaned
 class EvaluationScores(BaseModel):
-    technical_correctness: float = Field(ge=0.0, le=10.0)
-    conceptual_understanding: float = Field(ge=0.0, le=10.0)
-    clarity_of_explanation: float = Field(ge=0.0, le=10.0)
-    completeness: float = Field(ge=0.0, le=10.0)
-    smoothness_and_confidence: float = Field(ge=0.0, le=10.0)
+    technical_correctness: Optional[float] = Field(default=None, ge=0.0, le=10.0)
+    conceptual_understanding: Optional[float] = Field(default=None, ge=0.0, le=10.0)
+    clarity_of_explanation: Optional[float] = Field(default=None, ge=0.0, le=10.0)
+    completeness: Optional[float] = Field(default=None, ge=0.0, le=10.0)
+    smoothness_and_confidence: Optional[float] = Field(default=None, ge=0.0, le=10.0)
     ethical_correctness: Optional[float] = Field(default=None, ge=0.0, le=10.0)
-    overall_score: float = Field(ge=0.0, le=10.0)
+    overall_score: Optional[float] = Field(default=None, ge=0.0, le=10.0)
 class EvaluationResult(BaseModel):
-    scores: EvaluationScores
-    strengths: list[str] = Field(min_length=1, max_length=5)
-    areas_of_improvement: list[str] = Field(min_length=1, max_length=5)
-    delivery_feedback: str = Field(min_length=5, max_length=600)
+    evaluation_enabled: bool = True
+    scores: Optional[EvaluationScores] = None
+    strengths: list[str] = Field(default_factory=list, max_length=5)
+    areas_of_improvement: list[str] = Field(default_factory=list, max_length=5)
+    delivery_feedback: str = Field(default="", max_length=600)
     ethical_assessment: Optional[str] = Field(default=None, max_length=600)
     improved_sample_answer: str = Field(min_length=10, max_length=2500)
     authenticity: Optional[ResponseAuthenticity] = None
@@ -270,12 +340,13 @@ class GeneratedQuestion(BaseModel):
     focus_topic: str = Field(min_length=2, max_length=120)
     question_text: str = Field(min_length=12, max_length=1000)
 class FinalReport(BaseModel):
-    overall_score: float = Field(ge=0.0, le=10.0)
-    dimension_averages: dict[str, float]
-    executive_summary: str = Field(min_length=20, max_length=1500)
-    top_strengths: list[str] = Field(min_length=1, max_length=5)
-    priority_gaps: list[str] = Field(min_length=1, max_length=5)
-    communication_and_confidence_summary: str = Field(min_length=10, max_length=800)
-    ethical_readiness_summary: str = Field(min_length=10, max_length=800)
-    preparation_recommendations: list[str] = Field(min_length=2, max_length=6)
+    evaluation_enabled: bool = True
+    overall_score: Optional[float] = Field(default=None, ge=0.0, le=10.0)
+    dimension_averages: dict[str, float] = Field(default_factory=dict)
+    executive_summary: str = Field(min_length=10, max_length=1500)
+    top_strengths: list[str] = Field(default_factory=list, max_length=5)
+    priority_gaps: list[str] = Field(default_factory=list, max_length=5)
+    communication_and_confidence_summary: str = Field(default="", max_length=800)
+    ethical_readiness_summary: str = Field(default="", max_length=800)
+    preparation_recommendations: list[str] = Field(default_factory=list, max_length=6)
     integrity: Optional[IntegrityReportSummary] = None

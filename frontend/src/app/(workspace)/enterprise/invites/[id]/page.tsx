@@ -210,56 +210,69 @@ export default function EnterpriseInviteDetailPage() {
                 </p>
               </div>
               <div className="rounded-xl border border-line bg-surface p-4">
-                <p className="text-xs text-ink-muted">Overall Readiness</p>
+                <p className="text-xs text-ink-muted">
+                  {invite.evaluate_candidate === false ? "Session Mode" : "Overall Readiness"}
+                </p>
                 <p className="mt-1 font-mono text-lg font-semibold text-accent">
-                  {activeAttempt.overall_score !== null ? `${activeAttempt.overall_score.toFixed(1)} / 10` : "Pending"}
+                  {invite.evaluate_candidate === false
+                    ? "No Evaluation"
+                    : activeAttempt.overall_score !== null
+                      ? `${activeAttempt.overall_score.toFixed(1)} / 10`
+                      : "Pending"}
                 </p>
               </div>
             </div>
             {activeAttempt.final_report ? (
               <>
                 <section className="rounded-2xl border border-line bg-surface p-6">
-                  <h2 className="text-base font-semibold text-ink-primary">Executive summary</h2>
+                  <h2 className="text-base font-semibold text-ink-primary">
+                    {activeAttempt.final_report.evaluation_enabled === false ? "Session overview" : "Executive summary"}
+                  </h2>
                   <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
                     {sanitizeExecutiveSummary(activeAttempt.final_report.executive_summary)}
                   </p>
-                  <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {Object.entries(activeAttempt.final_report.dimension_averages).map(([key, val]) => (
-                      <div key={key} className="rounded-xl border border-line bg-canvas p-4">
-                        <div className="flex items-center justify-between text-xs text-ink-secondary">
-                          <span>{DIMENSION_NAMES[key] || key}</span>
-                          <span className="font-mono font-semibold text-ink-primary">
-                            {Number(val).toFixed(1)} / 10
-                          </span>
-                        </div>
-                        <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-inset">
-                          <div
-                            className="h-full rounded-full bg-accent"
-                            style={{ width: `${Math.min(100, Math.max(0, Number(val) * 10))}%` }}
-                          />
-                        </div>
+                  {activeAttempt.final_report.evaluation_enabled !== false &&
+                    Object.keys(activeAttempt.final_report.dimension_averages || {}).length > 0 && (
+                      <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        {Object.entries(activeAttempt.final_report.dimension_averages).map(([key, val]) => (
+                          <div key={key} className="rounded-xl border border-line bg-canvas p-4">
+                            <div className="flex items-center justify-between text-xs text-ink-secondary">
+                              <span>{DIMENSION_NAMES[key] || key}</span>
+                              <span className="font-mono font-semibold text-ink-primary">
+                                {Number(val).toFixed(1)} / 10
+                              </span>
+                            </div>
+                            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-inset">
+                              <div
+                                className="h-full rounded-full bg-accent"
+                                style={{ width: `${Math.min(100, Math.max(0, Number(val) * 10))}%` }}
+                              />
+                            </div>
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
+                    )}
                 </section>
-                <div className="grid gap-4 md:grid-cols-2">
-                  <section className="rounded-xl border border-line bg-surface p-6">
-                    <h2 className="text-sm font-semibold uppercase tracking-wider text-status-pass">Top strengths</h2>
-                    <ul className="mt-3 space-y-2 text-sm text-ink-primary">
-                      {activeAttempt.final_report.top_strengths.map((item, idx) => (
-                        <li key={idx}>• {item}</li>
-                      ))}
-                    </ul>
-                  </section>
-                  <section className="rounded-xl border border-line bg-surface p-6">
-                    <h2 className="text-sm font-semibold uppercase tracking-wider text-status-warn">Priority gaps</h2>
-                    <ul className="mt-3 space-y-2 text-sm text-ink-primary">
-                      {activeAttempt.final_report.priority_gaps.map((item, idx) => (
-                        <li key={idx}>• {item}</li>
-                      ))}
-                    </ul>
-                  </section>
-                </div>
+                {activeAttempt.final_report.evaluation_enabled !== false && (
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <section className="rounded-xl border border-line bg-surface p-6">
+                      <h2 className="text-sm font-semibold uppercase tracking-wider text-status-pass">Top strengths</h2>
+                      <ul className="mt-3 space-y-2 text-sm text-ink-primary">
+                        {activeAttempt.final_report.top_strengths.map((item, idx) => (
+                          <li key={idx}>• {item}</li>
+                        ))}
+                      </ul>
+                    </section>
+                    <section className="rounded-xl border border-line bg-surface p-6">
+                      <h2 className="text-sm font-semibold uppercase tracking-wider text-status-warn">Priority gaps</h2>
+                      <ul className="mt-3 space-y-2 text-sm text-ink-primary">
+                        {activeAttempt.final_report.priority_gaps.map((item, idx) => (
+                          <li key={idx}>• {item}</li>
+                        ))}
+                      </ul>
+                    </section>
+                  </div>
+                )}
                 <IntegrityAuditCard integrity={activeAttempt.final_report.integrity} />
               </>
             ) : (

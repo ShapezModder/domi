@@ -2,16 +2,34 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { EnterpriseOnboarding } from "@/components/EnterpriseOnboarding";
 import { GroqKeyModal } from "@/components/GroqKeyModal";
 import { DashboardSkeleton } from "@/components/PageSkeleton";
 import { SelectField } from "@/components/SelectField";
-import { createEnterpriseInvite, fetchProfile, listEnterpriseInvites } from "@/lib/api";
+import {
+  createEnterpriseInvite,
+  createEnterpriseInvitesBatch,
+  createEnterpriseTemplate,
+  deleteEnterpriseTemplate,
+  fetchProfile,
+  listEnterpriseInvites,
+  listEnterpriseTemplates,
+} from "@/lib/api";
+import { mergeContextDocuments, parseContextFileLocally } from "@/lib/contextDocumentParser";
 import { getCachedProfile, setCachedProfile } from "@/lib/dataCache";
 import { getNowIstInputValue } from "@/lib/ist";
-import { ROLES, SUGGESTED_INTERESTS, type DifficultyLevel, type EnterpriseInviteSummary, type UserProfile } from "@/lib/types";
+import {
+  ENTERPRISE_DOMAINS,
+  ROLES,
+  SUGGESTED_INTERESTS,
+  type DifficultyLevel,
+  type EnterpriseInviteSummary,
+  type EnterpriseTemplate,
+  type SessionContextJSON,
+  type UserProfile,
+} from "@/lib/types";
 type InviteFilter = "all" | "pending" | "completed";
 const DIFFICULTY_OPTIONS: { value: DifficultyLevel; label: string }[] = [
   { value: "beginner", label: "Beginner / Junior" },
@@ -24,16 +42,42 @@ const QUESTION_OPTIONS = [
   { value: 8, label: "8 questions (~20 min)" },
   { value: 10, label: "10 questions (~25 min)" },
 ] as const;
+const PROMPT_PRESETS: Array<{ label: string; prompt: string }> = [
+  {
+    label: "Knowledge Check & Feedback",
+    prompt:
+      "Take this session as a knowledge check and feedback gathering conversation, not a formal job interview. Gather the participant's ideas and ask about the technical details, trade-offs, and reasoning behind them based strictly on the provided context.",
+  },
+  {
+    label: "Product / Idea Gathering",
+    prompt:
+      "Conduct a collaborative discovery session to gather ideas and feedback on the concepts in the provided context. Ask clarifying follow-ups on technical feasibility, implementation details, and edge cases.",
+  },
+  {
+    label: "Context-Grounded Assessment",
+    prompt:
+      "Assess the candidate's understanding strictly based on the provided context document. Ask targeted technical and practical questions directly tied to the concepts in the context.",
+  },
+];
 export default function EnterpriseDashboardPage() {
   const router = useRouter();
   const { user, getIdToken } = useAuth();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [invites, setInvites] = useState<EnterpriseInviteSummary[]>([]);
+  const [templates, setTemplates] = useState<EnterpriseTemplate[]>([]);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [groqModalOpen, setGroqModalOpen] = useState(false);
+  const [selectedTemplateId, setSelectedTemplateId] = useState("");
+  const [templateName, setTemplateName] = useState("");
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [templateStatus, setTemplateStatus] = useState("");
+  const [batchMode, setBatchMode] = useState(false);
+  const [batchCandidatesText, setBatchCandidatesText] = useState("");
   const [candidateName, setCandidateName] = useState("");
   const [candidateEmail, setCandidateEmail] = useState("");
+  const [domain, setDomain] = useState<string>(ENTERPRISE_DOMAINS[0]);
+  const [customDomain, setCustomDomain] = useState("");
   const [role, setRole] = useState<string>(ROLES[0]);
   const [customRole, setCustomRole] = useState("");
   const [difficulty, setDifficulty] = useState<DifficultyLevel>("intermediate");
@@ -42,10 +86,18 @@ export default function EnterpriseDashboardPage() {
   const [enforceSchedule, setEnforceSchedule] = useState(false);
   const [maxAttempts, setMaxAttempts] = useState<1 | 2>(1);
   const [selectedInterests, setSelectedInterests] = useState<string[]>([]);
+  const [sessionPrompt, setSessionPrompt] = useState("");
+  const [contextJson, setContextJson] = useState<SessionContextJSON | null>(null);
+  const [contextFileNames, setContextFileNames] = useState<string[]>([]);
+  const [contextBusy, setContextBusy] = useState(false);
+  const [contextError, setContextError] = useState("");
+  const [showContextPreview, setShowContextPreview] = useState(false);
+  const [evaluateCandidate, setEvaluateCandidate] = useState(true);
   const [notes, setNotes] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
   const [newlyCreatedLink, setNewlyCreatedLink] = useState("");
+  const [newlyCreatedBatchCount, setNewlyCreatedBatchCount] = useState(0);
   const [copiedToken, setCopiedToken] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [filter, setFilter] = useState<InviteFilter>("all");
@@ -78,9 +130,13 @@ export default function EnterpriseDashboardPage() {
           router.replace("/dashboard");
           return;
         }
-        const invRes = await listEnterpriseInvites(token);
+        const [invRes, tplRes] = await Promise.all([
+          listEnterpriseInvites(token),
+          listEnterpriseTemplates(token),
+        ]);
         if (!active) return;
         setInvites(invRes.invites);
+        setTemplates(tplRes.templates);
         if (profRes.user.enterprise_onboarding_completed && !profRes.user.has_groq_key) {
           setGroqModalOpen(true);
         }
@@ -142,18 +198,166 @@ export default function EnterpriseDashboardPage() {
       prev.includes(topic) ? prev.filter((item) => item !== topic) : prev.length < 6 ? [...prev, topic] : prev
     );
   };
+  const resolveFinalDomain = () => (domain === "__other__" ? customDomain.trim() : domain);
+  const resolveFinalRole = () => (role === "__custom__" ? customRole.trim() : role);
+  const applyTemplate = (tplId: string) => {
+    setSelectedTemplateId(tplId);
+    setTemplateStatus("");
+    const tpl = templates.find((t) => t.id === tplId);
+    if (!tpl) return;
+    setTemplateName(tpl.name);
+    if (tpl.domain) {
+      if ((ENTERPRISE_DOMAINS as readonly string[]).includes(tpl.domain)) {
+        setDomain(tpl.domain);
+        setCustomDomain("");
+      } else {
+        setDomain("__other__");
+        setCustomDomain(tpl.domain);
+      }
+    }
+    if (tpl.role) {
+      if ((ROLES as readonly string[]).includes(tpl.role)) {
+        setRole(tpl.role);
+        setCustomRole("");
+      } else {
+        setRole("__custom__");
+        setCustomRole(tpl.role);
+      }
+    }
+    setDifficulty(tpl.difficulty);
+    setTotalQuestions(tpl.total_questions);
+    setMaxAttempts(tpl.max_attempts === 2 ? 2 : 1);
+    setSelectedInterests(tpl.interests || []);
+    setSessionPrompt(tpl.session_prompt || "");
+    const ctx = tpl.context_json && "sections" in tpl.context_json ? (tpl.context_json as SessionContextJSON) : null;
+    setContextJson(ctx);
+    setContextFileNames(tpl.context_file_names || []);
+    setEvaluateCandidate(tpl.evaluate_candidate !== false);
+    setNotes(tpl.notes || "");
+  };
+  const handleContextFilesSelected = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (files.length === 0) return;
+    setContextError("");
+    setContextBusy(true);
+    try {
+      let merged = contextJson;
+      const names = [...contextFileNames];
+      for (const file of files) {
+        const parsed = await parseContextFileLocally(file);
+        merged = mergeContextDocuments(merged, parsed);
+        if (!names.includes(file.name)) names.push(file.name);
+      }
+      setContextJson(merged);
+      setContextFileNames(names);
+    } catch (err) {
+      setContextError(err instanceof Error ? err.message : "Failed to convert file locally on device.");
+    } finally {
+      setContextBusy(false);
+    }
+  };
+  const handleSaveTemplate = async () => {
+    const cleanName = templateName.trim();
+    if (cleanName.length < 2) {
+      setTemplateStatus("Enter a template name (min 2 chars) to save.");
+      return;
+    }
+    setSavingTemplate(true);
+    setTemplateStatus("");
+    try {
+      const token = await getIdToken();
+      if (!token) throw new Error("Session expired.");
+      const res = await createEnterpriseTemplate(token, {
+        name: cleanName,
+        domain: resolveFinalDomain(),
+        role: resolveFinalRole() || resolveFinalDomain() || cleanName,
+        difficulty,
+        interests: selectedInterests,
+        total_questions: totalQuestions,
+        max_attempts: maxAttempts,
+        session_prompt: sessionPrompt.trim(),
+        context_json: contextJson,
+        context_file_names: contextFileNames,
+        evaluate_candidate: evaluateCandidate,
+        notes: notes.trim(),
+      });
+      setTemplates((prev) => [res.template, ...prev]);
+      setSelectedTemplateId(res.template.id);
+      setTemplateStatus("Template saved! You can reuse it for any number of candidates.");
+    } catch (err) {
+      setTemplateStatus(err instanceof Error ? err.message : "Could not save template.");
+    } finally {
+      setSavingTemplate(false);
+    }
+  };
+  const handleDeleteTemplate = async (tplId: string) => {
+    try {
+      const token = await getIdToken();
+      if (!token) return;
+      await deleteEnterpriseTemplate(token, tplId);
+      setTemplates((prev) => prev.filter((t) => t.id !== tplId));
+      if (selectedTemplateId === tplId) {
+        setSelectedTemplateId("");
+      }
+    } catch {
+      // ignore
+    }
+  };
   const handleCreateInvite = async (e: FormEvent) => {
     e.preventDefault();
     if (!profile?.has_groq_key) {
       setGroqModalOpen(true);
       return;
     }
-    const finalRole = role === "__custom__" ? customRole.trim() : role;
-    if (!candidateName.trim() || finalRole.length < 2) {
-      setCreateError("Candidate name and role are required.");
+    const finalDomain = resolveFinalDomain();
+    const finalRole = resolveFinalRole() || finalDomain || "Custom Session";
+    setCreateError("");
+    setNewlyCreatedBatchCount(0);
+    if (batchMode) {
+      if (!selectedTemplateId) {
+        setCreateError("Save or select a template first to generate batch candidate links.");
+        return;
+      }
+      const parsedCandidates = batchCandidatesText
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+          const [namePart, emailPart] = line.split(",").map((s) => s.trim());
+          return { candidate_name: namePart || "", candidate_email: emailPart || "" };
+        })
+        .filter((c) => c.candidate_name.length >= 2);
+      if (parsedCandidates.length === 0) {
+        setCreateError("Enter at least one candidate (e.g. 'Priya Nair, priya@example.com' per line).");
+        return;
+      }
+      setCreating(true);
+      try {
+        const token = await getIdToken();
+        if (!token) throw new Error("Session expired. Please sign in again.");
+        const res = await createEnterpriseInvitesBatch(token, {
+          template_id: selectedTemplateId,
+          candidates: parsedCandidates,
+          scheduled_at_ist: scheduledIst || getNowIstInputValue(),
+          enforce_schedule: enforceSchedule,
+          notes: notes.trim(),
+        });
+        setInvites((prev) => [...res.invites, ...prev]);
+        setNewlyCreatedBatchCount(res.invites.length);
+        setNewlyCreatedLink(res.invites[0] ? buildInviteUrl(res.invites[0].invite_token) : "");
+        setBatchCandidatesText("");
+      } catch (err) {
+        setCreateError(err instanceof Error ? err.message : "Could not create batch links");
+      } finally {
+        setCreating(false);
+      }
       return;
     }
-    setCreateError("");
+    if (!candidateName.trim() || finalRole.length < 2) {
+      setCreateError("Candidate name and role/domain are required.");
+      return;
+    }
     setCreating(true);
     try {
       const token = await getIdToken();
@@ -162,19 +366,24 @@ export default function EnterpriseDashboardPage() {
         candidate_name: candidateName.trim(),
         candidate_email: candidateEmail.trim(),
         role: finalRole,
+        domain: finalDomain,
+        template_id: selectedTemplateId || null,
         difficulty,
         interests: selectedInterests,
         total_questions: totalQuestions,
         scheduled_at_ist: scheduledIst || getNowIstInputValue(),
         enforce_schedule: enforceSchedule,
         max_attempts: maxAttempts,
+        session_prompt: sessionPrompt.trim(),
+        context_json: contextJson,
+        context_file_names: contextFileNames,
+        evaluate_candidate: evaluateCandidate,
         notes: notes.trim(),
       });
       setInvites((prev) => [res.invite, ...prev]);
       setNewlyCreatedLink(buildInviteUrl(res.invite.invite_token));
       setCandidateName("");
       setCandidateEmail("");
-      setNotes("");
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : "Could not create candidate link");
     } finally {
@@ -333,39 +542,140 @@ export default function EnterpriseDashboardPage() {
             )}
           </div>
           <form onSubmit={handleCreateInvite} className={`mt-4 space-y-3.5 ${!unlocked ? "opacity-60" : ""}`}>
-            <div>
-              <label htmlFor="inv-cand-name" className="block text-xs font-medium text-ink-secondary">
-                Candidate Full Name *
-              </label>
-              <input
-                id="inv-cand-name"
-                type="text"
-                required
-                disabled={!unlocked}
-                value={candidateName}
-                onChange={(e) => setCandidateName(e.target.value)}
-                placeholder="Priya Nair"
-                className="mt-1 h-9 w-full rounded-xl border border-line bg-inset/50 px-3.5 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none disabled:cursor-not-allowed"
+            <div className="rounded-xl border border-line bg-inset/40 p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-ink-primary">Session Template</span>
+                {selectedTemplateId && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteTemplate(selectedTemplateId)}
+                    className="text-[11px] font-medium text-status-fail hover:underline"
+                  >
+                    Delete Selected
+                  </button>
+                )}
+              </div>
+              <SelectField
+                id="inv-template"
+                value={selectedTemplateId}
+                options={[
+                  { value: "", label: "— Create from scratch or pick a saved template —" },
+                  ...templates.map((t) => ({
+                    value: t.id,
+                    label: `${t.name} (${t.evaluate_candidate === false ? "No Eval" : "Eval"} · ${t.total_questions} Qs)`,
+                  })),
+                ]}
+                onChange={applyTemplate}
               />
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  disabled={!unlocked}
+                  value={templateName}
+                  onChange={(e) => setTemplateName(e.target.value)}
+                  placeholder="Template name (e.g. Q4 Feedback & Tech Check)"
+                  className="h-8 flex-1 rounded-lg border border-line bg-surface px-3 text-xs text-ink-primary focus:border-accent focus:outline-none disabled:cursor-not-allowed"
+                />
+                <button
+                  type="button"
+                  disabled={!unlocked || savingTemplate}
+                  onClick={handleSaveTemplate}
+                  className="h-8 shrink-0 rounded-lg border border-accent bg-accent-tint px-3 text-xs font-semibold text-accent hover:bg-accent hover:text-white disabled:opacity-50"
+                >
+                  {savingTemplate ? "Saving..." : "Save Template"}
+                </button>
+              </div>
+              {templateStatus && <p className="text-[11px] text-accent">{templateStatus}</p>}
             </div>
-            <div>
-              <label htmlFor="inv-cand-email" className="block text-xs font-medium text-ink-secondary">
-                Candidate Email (optional)
-              </label>
-              <input
-                id="inv-cand-email"
-                type="email"
+
+            <div className="grid grid-cols-2 rounded-xl border border-line bg-inset p-1 text-xs font-semibold">
+              <button
+                type="button"
                 disabled={!unlocked}
-                value={candidateEmail}
-                onChange={(e) => setCandidateEmail(e.target.value)}
-                placeholder="priya@example.com"
-                className="mt-1 h-9 w-full rounded-xl border border-line bg-inset/50 px-3.5 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none disabled:cursor-not-allowed"
-              />
+                onClick={() => setBatchMode(false)}
+                className={`rounded-lg py-1.5 transition-colors ${!batchMode ? "bg-surface text-accent shadow-sm" : "text-ink-secondary"}`}
+              >
+                Single Candidate
+              </button>
+              <button
+                type="button"
+                disabled={!unlocked}
+                onClick={() => setBatchMode(true)}
+                className={`rounded-lg py-1.5 transition-colors ${batchMode ? "bg-surface text-accent shadow-sm" : "text-ink-secondary"}`}
+              >
+                Many Links (Template)
+              </button>
             </div>
+
+            {batchMode ? (
+              <div>
+                <label htmlFor="inv-batch-cands" className="block text-xs font-medium text-ink-secondary">
+                  Candidates (one per line: Name, Email optional) *
+                </label>
+                <textarea
+                  id="inv-batch-cands"
+                  rows={3}
+                  disabled={!unlocked}
+                  value={batchCandidatesText}
+                  onChange={(e) => setBatchCandidatesText(e.target.value)}
+                  placeholder={"Priya Nair, priya@example.com\nRohan Verma, rohan@example.com"}
+                  className="mt-1 w-full rounded-xl border border-line bg-inset/50 p-3 text-xs text-ink-primary focus:border-accent focus:bg-surface focus:outline-none disabled:cursor-not-allowed"
+                />
+              </div>
+            ) : (
+              <>
+                <div>
+                  <label htmlFor="inv-cand-name" className="block text-xs font-medium text-ink-secondary">
+                    Candidate Full Name *
+                  </label>
+                  <input
+                    id="inv-cand-name"
+                    type="text"
+                    required
+                    disabled={!unlocked}
+                    value={candidateName}
+                    onChange={(e) => setCandidateName(e.target.value)}
+                    placeholder="Priya Nair"
+                    className="mt-1 h-9 w-full rounded-xl border border-line bg-inset/50 px-3.5 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none disabled:cursor-not-allowed"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="inv-cand-email" className="block text-xs font-medium text-ink-secondary">
+                    Candidate Email (optional)
+                  </label>
+                  <input
+                    id="inv-cand-email"
+                    type="email"
+                    disabled={!unlocked}
+                    value={candidateEmail}
+                    onChange={(e) => setCandidateEmail(e.target.value)}
+                    placeholder="priya@example.com"
+                    className="mt-1 h-9 w-full rounded-xl border border-line bg-inset/50 px-3.5 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none disabled:cursor-not-allowed"
+                  />
+                </div>
+              </>
+            )}
+
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
+                <label htmlFor="inv-domain" className="block text-xs font-medium text-ink-secondary">
+                  Domain *
+                </label>
+                <div className="mt-1">
+                  <SelectField
+                    id="inv-domain"
+                    value={domain}
+                    options={[
+                      ...ENTERPRISE_DOMAINS.map((d) => ({ value: d, label: d })),
+                      { value: "__other__", label: "Other (Custom Domain)..." },
+                    ]}
+                    onChange={(val) => setDomain(val)}
+                  />
+                </div>
+              </div>
+              <div>
                 <label htmlFor="inv-role" className="block text-xs font-medium text-ink-secondary">
-                  Role *
+                  Role / Session Title *
                 </label>
                 <div className="mt-1">
                   <SelectField
@@ -373,12 +683,33 @@ export default function EnterpriseDashboardPage() {
                     value={role}
                     options={[
                       ...ROLES.map((r) => ({ value: r, label: r })),
-                      { value: "__custom__", label: "Custom role title..." },
+                      { value: "__custom__", label: "Custom role / session title..." },
                     ]}
                     onChange={(val) => setRole(val)}
                   />
                 </div>
               </div>
+            </div>
+
+            {domain === "__other__" && (
+              <div>
+                <label htmlFor="inv-custom-domain" className="block text-xs font-medium text-ink-secondary">
+                  Custom Domain *
+                </label>
+                <input
+                  id="inv-custom-domain"
+                  type="text"
+                  required
+                  disabled={!unlocked}
+                  value={customDomain}
+                  onChange={(e) => setCustomDomain(e.target.value)}
+                  placeholder="e.g. Embedded Robotics, Retail Ops, Customer Research"
+                  className="mt-1 h-9 w-full rounded-xl border border-line bg-inset/50 px-3.5 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none disabled:cursor-not-allowed"
+                />
+              </div>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="inv-diff" className="block text-xs font-medium text-ink-secondary">
                   Difficulty
@@ -392,6 +723,118 @@ export default function EnterpriseDashboardPage() {
                   />
                 </div>
               </div>
+              <div>
+                <label className="block text-xs font-medium text-ink-secondary">
+                  Evaluate Candidate?
+                </label>
+                <button
+                  type="button"
+                  disabled={!unlocked}
+                  onClick={() => setEvaluateCandidate((prev) => !prev)}
+                  className={`mt-1 flex h-9 w-full items-center justify-between rounded-xl border px-3 text-xs font-semibold transition-colors ${
+                    evaluateCandidate
+                      ? "border-emerald-300 bg-emerald-50 text-status-pass"
+                      : "border-amber-300 bg-amber-50 text-status-warn"
+                  }`}
+                >
+                  <span>{evaluateCandidate ? "Evaluation ON (Scored)" : "No Evaluation (Q&A + Ideal Answers)"}</span>
+                  <span className="font-mono text-[10px] uppercase">{evaluateCandidate ? "ON" : "OFF"}</span>
+                </button>
+              </div>
+            </div>
+            {!evaluateCandidate && (
+              <p className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] leading-relaxed text-status-warn">
+                No-Evaluation Mode: Report will only include questions asked, participant answers, suggested answers they could have given, and proctoring/cheating detection (remains ON).
+              </p>
+            )}
+
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="inv-prompt" className="block text-xs font-medium text-ink-secondary">
+                  Session Instruction / AI Agent Prompt
+                </label>
+                <span className="text-[10px] text-ink-muted">Guides what &amp; how Maya asks</span>
+              </div>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {PROMPT_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    disabled={!unlocked}
+                    onClick={() => setSessionPrompt(preset.prompt)}
+                    className="rounded-full border border-line bg-canvas px-2.5 py-0.5 text-[10px] font-medium text-ink-secondary hover:border-accent hover:text-accent"
+                  >
+                    + {preset.label}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                id="inv-prompt"
+                rows={3}
+                disabled={!unlocked}
+                value={sessionPrompt}
+                onChange={(e) => setSessionPrompt(e.target.value)}
+                placeholder="e.g. Take this session as a knowledge check and feedback session—do not interview them formally, just gather their ideas and ask about the technical details based strictly on the context."
+                className="mt-1.5 w-full rounded-xl border border-line bg-inset/50 p-3 text-xs text-ink-primary focus:border-accent focus:bg-surface focus:outline-none disabled:cursor-not-allowed"
+              />
+            </div>
+
+            <div className="rounded-xl border border-line bg-inset/40 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-ink-primary">Context Document (Word, PPT, Doc, MD, PDF)</span>
+                <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-status-pass">
+                  Converted on Device · JSON Only
+                </span>
+              </div>
+              <p className="text-[11px] text-ink-secondary">
+                Files are converted to structured JSON locally in your browser—zero file uploads. Everything asked stays strictly grounded in this context.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-primary hover:border-accent hover:text-accent">
+                  <input
+                    type="file"
+                    multiple
+                    disabled={!unlocked || contextBusy}
+                    accept=".docx,.doc,.pptx,.ppt,.md,.markdown,.txt,.pdf"
+                    onChange={handleContextFilesSelected}
+                    className="hidden"
+                  />
+                  <span>{contextBusy ? "Converting locally..." : "Select Context File(s)"}</span>
+                </label>
+                {contextJson && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setShowContextPreview((v) => !v)}
+                      className="rounded-full border border-line bg-surface px-3 py-1.5 text-[11px] font-medium text-ink-secondary hover:text-ink-primary"
+                    >
+                      {showContextPreview ? "Hide JSON" : "Preview JSON"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setContextJson(null);
+                        setContextFileNames([]);
+                        setShowContextPreview(false);
+                      }}
+                      className="text-[11px] font-medium text-status-fail hover:underline"
+                    >
+                      Clear
+                    </button>
+                  </>
+                )}
+              </div>
+              {contextError && <p className="text-[11px] text-status-fail">{contextError}</p>}
+              {contextFileNames.length > 0 && (
+                <p className="font-mono text-[11px] text-ink-secondary">
+                  Loaded: {contextFileNames.join(", ")} ({contextJson?.sections.length || 0} sections)
+                </p>
+              )}
+              {showContextPreview && contextJson && (
+                <pre className="max-h-40 overflow-auto rounded-lg border border-line bg-surface p-2.5 font-mono text-[10px] text-ink-secondary">
+                  {JSON.stringify(contextJson, null, 2)}
+                </pre>
+              )}
             </div>
             {role === "__custom__" && (
               <div>
@@ -537,7 +980,11 @@ export default function EnterpriseDashboardPage() {
           </form>
           {newlyCreatedLink && (
             <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs">
-              <p className="font-semibold text-status-pass">Candidate link generated</p>
+              <p className="font-semibold text-status-pass">
+                {newlyCreatedBatchCount > 1
+                  ? `${newlyCreatedBatchCount} candidate links generated from template`
+                  : "Candidate link generated"}
+              </p>
               <p className="mt-1 break-all font-mono text-[11px] text-ink-primary">{newlyCreatedLink}</p>
               <div className="mt-2.5 flex flex-wrap gap-2">
                 <button
@@ -642,7 +1089,9 @@ export default function EnterpriseDashboardPage() {
                           )}
                         </div>
                         <p className="mt-1 break-words text-xs text-ink-secondary">
-                          {inv.role} · <span className="capitalize">{inv.difficulty}</span> · {inv.total_questions} Qs
+                          {inv.role}
+                          {inv.domain ? ` (${inv.domain})` : ""} · <span className="capitalize">{inv.difficulty}</span> · {inv.total_questions} Qs
+                          {inv.evaluate_candidate === false ? " · No Eval" : ""}
                           {inv.candidate_email ? ` · ${inv.candidate_email}` : ""}
                         </p>
                         <p className="mt-1 font-mono text-[11px] text-ink-muted">
@@ -659,12 +1108,21 @@ export default function EnterpriseDashboardPage() {
                         ) : null}
                       </div>
                       <div className="text-right">
-                        <p className="font-mono text-xl font-semibold text-accent">
-                          {inv.latest_score !== null && inv.latest_score !== undefined
-                            ? inv.latest_score.toFixed(1)
-                            : "—"}
-                        </p>
-                        <p className="text-[11px] text-ink-muted">Score / 10</p>
+                        {inv.evaluate_candidate === false ? (
+                          <>
+                            <p className="font-mono text-sm font-semibold text-status-warn">No Eval</p>
+                            <p className="text-[11px] text-ink-muted">Q&amp;A + Integrity</p>
+                          </>
+                        ) : (
+                          <>
+                            <p className="font-mono text-xl font-semibold text-accent">
+                              {inv.latest_score !== null && inv.latest_score !== undefined
+                                ? inv.latest_score.toFixed(1)
+                                : "—"}
+                            </p>
+                            <p className="text-[11px] text-ink-muted">Score / 10</p>
+                          </>
+                        )}
                       </div>
                     </div>
                     <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">

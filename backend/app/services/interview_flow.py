@@ -14,10 +14,12 @@ from app.services.authenticity_service import analyze_response_authenticity
 from app.services.groq_service import GroqService
 from app.services.interview_service import (
     adapt_difficulty,
+    build_no_eval_final_report,
     compute_dimension_averages,
     has_substantial_resume,
     normalize_evaluation_payload,
     normalize_final_report,
+    normalize_no_eval_payload,
     normalize_question_payload,
     plan_interview_stages,
 )
@@ -51,6 +53,10 @@ async def start_interview_session(
     invite_id: Optional[str] = None,
     attempt_number: int = 1,
     candidate_name: str = "",
+    domain: str = "",
+    session_prompt: str = "",
+    context_json: Optional[dict[str, Any]] = None,
+    evaluate_candidate: bool = True,
 ) -> dict[str, Any]:
     resume_profile_id = None
     if invite_id is None and has_substantial_resume(resume_json):
@@ -60,7 +66,8 @@ async def start_interview_session(
             ocr_engine="ocria-nano-1",
         )
         resume_profile_id = saved_resume["id"]
-    stages = plan_interview_stages(total_questions, resume_json)
+    has_custom_context = bool((session_prompt or "").strip() or context_json)
+    stages = plan_interview_stages(total_questions, resume_json, has_custom_context=has_custom_context)
     first_stage, first_pillar = stages[0]
     messages = build_first_question_messages(
         role=role,
@@ -69,10 +76,18 @@ async def start_interview_session(
         resume=resume_json,
         first_pillar=first_pillar,
         first_stage=first_stage,
+        domain=domain,
+        session_prompt=session_prompt,
+        context_json=context_json,
+        evaluate_candidate=evaluate_candidate,
     )
     user_key = resolve_user_groq_key(key_owner_user, settings)
     effective_groq = groq.for_api_key(user_key) if user_key else groq
-    raw_q1 = await effective_groq.complete_json(messages=messages, temperature=0.45, max_tokens=500)
+    raw_q1 = await effective_groq.complete_json(
+        messages=messages,
+        temperature=0.25 if has_custom_context else 0.45,
+        max_tokens=500,
+    )
     if user_key:
         record_user_groq_usage(store, key_owner_user, effective_groq.last_usage_meta)
     q1 = normalize_question_payload(raw_q1, fallback_pillar=first_pillar, fallback_difficulty=difficulty)
@@ -91,6 +106,10 @@ async def start_interview_session(
         record["invite_id"] = invite_id
         record["attempt_number"] = attempt_number
         record["candidate_name"] = candidate_name
+        record["domain"] = domain
+        record["session_prompt"] = session_prompt
+        record["context_json"] = context_json or {}
+        record["evaluate_candidate"] = evaluate_candidate
     interview = store.create_interview(record)
     first_turn = store.create_turn(
         {
@@ -132,7 +151,12 @@ async def process_interview_turn(
     resume = ResumeJSON.model_validate(interview.get("resume_snapshot") or {})
     total_questions = int(interview["total_questions"])
     current_idx = int(active_turn["turn_index"])
-    stages = plan_interview_stages(total_questions, resume)
+    domain = str(interview.get("domain") or "")
+    session_prompt = str(interview.get("session_prompt") or "")
+    context_json = interview.get("context_json") if isinstance(interview.get("context_json"), dict) else None
+    evaluate_candidate = bool(interview.get("evaluate_candidate", True))
+    has_custom_context = bool(session_prompt.strip() or (context_json and any(context_json.values())))
+    stages = plan_interview_stages(total_questions, resume, has_custom_context=has_custom_context)
     next_idx = current_idx + 1
     has_next = next_idx < total_questions
     next_stage, next_pillar = stages[next_idx] if has_next else (None, None)
@@ -163,14 +187,25 @@ async def process_interview_turn(
         next_pillar=next_pillar,
         next_difficulty=current_diff if has_next else None,
         next_stage=next_stage,
+        domain=domain,
+        session_prompt=session_prompt,
+        context_json=context_json,
+        evaluate_candidate=evaluate_candidate,
     )
     user_key = resolve_user_groq_key(key_owner_user, settings)
     effective_groq = groq.for_api_key(user_key) if user_key else groq
-    raw_result = await effective_groq.complete_json(messages=messages, temperature=0.3, max_tokens=1300)
+    raw_result = await effective_groq.complete_json(
+        messages=messages,
+        temperature=0.2 if has_custom_context else 0.3,
+        max_tokens=1300,
+    )
     if user_key:
         record_user_groq_usage(store, key_owner_user, effective_groq.last_usage_meta)
     raw_eval = raw_result.get("evaluation") if isinstance(raw_result.get("evaluation"), dict) else raw_result
-    evaluation = normalize_evaluation_payload(raw_eval, pillar=active_turn["pillar"])
+    if evaluate_candidate:
+        evaluation = normalize_evaluation_payload(raw_eval, pillar=active_turn["pillar"])
+    else:
+        evaluation = normalize_no_eval_payload(raw_eval)
     ai_hint = raw_eval.get("ai_likelihood_hint") if isinstance(raw_eval.get("ai_likelihood_hint"), (int, float)) else None
     prior_answered = [t for t in turns if t.get("answer_transcript") is not None]
     authenticity = analyze_response_authenticity(
@@ -186,6 +221,7 @@ async def process_interview_turn(
     if body.proctoring_snapshot is not None:
         merged_summary = merge_proctoring_summary(interview.get("proctoring_summary"), body.proctoring_snapshot)
         store.update_interview(interview_id, {"proctoring_summary": merged_summary})
+    turn_score = evaluation.scores.overall_score if (evaluate_candidate and evaluation.scores) else None
     updated_turn = store.update_turn(
         active_turn["id"],
         {
@@ -194,12 +230,16 @@ async def process_interview_turn(
             "evaluation": eval_dict,
             "authenticity": authenticity.model_dump(),
             "proctoring_snapshot": body.proctoring_snapshot.model_dump() if body.proctoring_snapshot else None,
-            "score": evaluation.scores.overall_score,
+            "score": turn_score,
         },
     )
     next_turn = None
     if has_next and next_pillar is not None:
-        adapted_diff = adapt_difficulty(current_diff, evaluation.scores.overall_score)
+        adapted_diff = (
+            adapt_difficulty(current_diff, evaluation.scores.overall_score)
+            if (evaluate_candidate and evaluation.scores and evaluation.scores.overall_score is not None)
+            else current_diff
+        )
         next_q = normalize_question_payload(
             raw_result.get("next_question"),
             fallback_pillar=next_pillar,
@@ -390,7 +430,8 @@ async def finalize_interview_session(
 ) -> dict[str, Any]:
     interview_id = interview["id"]
     turns = store.list_turns(interview_id)
-    answered_turns = [t for t in turns if t.get("evaluation")]
+    answered_turns = [t for t in turns if t.get("evaluation") or t.get("answer_transcript") is not None]
+    evaluate_candidate = bool(interview.get("evaluate_candidate", True))
     if interview["status"] == "completed" and interview.get("final_report"):
         verified_report = ensure_verified_report(
             store=store,
@@ -423,6 +464,34 @@ async def finalize_interview_session(
         openface_binary_present=bool(resolve_openface_binary(settings)),
         captures_raw=proctor_captures,
     )
+    if not evaluate_candidate:
+        final_report = build_no_eval_final_report(len(answered_turns), integrity=integrity)
+        report_dict = final_report.model_dump()
+        updated_interview = store.update_interview(
+            interview_id,
+            {
+                "status": "completed",
+                "final_report": report_dict,
+                "overall_score": None,
+                "completed_at": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+        verified_report = ensure_verified_report(
+            store=store,
+            settings=settings,
+            owner_user=key_owner_user,
+            interview=updated_interview,
+            report_dict=report_dict,
+            questions_answered=len(answered_turns),
+            overall_score=0.0,
+            candidate_name_override=candidate_name_override,
+        )
+        return {
+            "interview": updated_interview,
+            "final_report": report_dict,
+            "verified_report": verified_report,
+            "turns": turns,
+        }
     dim_averages, overall_score = compute_dimension_averages(answered_turns)
     turn_summaries = [
         {
@@ -437,6 +506,9 @@ async def finalize_interview_session(
         }
         for t in answered_turns
     ]
+    domain = str(interview.get("domain") or "")
+    session_prompt = str(interview.get("session_prompt") or "")
+    context_json = interview.get("context_json") if isinstance(interview.get("context_json"), dict) else None
     messages = build_final_report_messages(
         role=interview["role"],
         difficulty=interview["difficulty"],
@@ -444,6 +516,9 @@ async def finalize_interview_session(
         dimension_averages=dim_averages,
         overall_score=overall_score,
         turn_summaries=turn_summaries,
+        domain=domain,
+        session_prompt=session_prompt,
+        context_json=context_json,
     )
     user_key = resolve_user_groq_key(key_owner_user, settings)
     effective_groq = groq.for_api_key(user_key) if user_key else groq

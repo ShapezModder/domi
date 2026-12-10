@@ -14,6 +14,45 @@ function scoreBadgeTone(score: number): string {
 }
 export function EvaluationCard({ evaluation }: { evaluation: EvaluationResult }) {
   const { scores } = evaluation;
+  if (evaluation.evaluation_enabled === false || !scores || scores.overall_score === null || scores.overall_score === undefined) {
+    return (
+      <section className="rounded-xl border border-line bg-surface p-5 sm:p-6 space-y-3">
+        {evaluation.authenticity && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-inset/70 p-3.5 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`rounded-full px-2.5 py-0.5 font-semibold ${
+                  evaluation.authenticity.classification === "human"
+                    ? "bg-emerald-50 text-status-pass"
+                    : evaluation.authenticity.classification === "mixed"
+                      ? "bg-amber-50 text-status-warn"
+                      : "bg-red-50 text-status-fail"
+                }`}
+              >
+                {evaluation.authenticity.classification === "human"
+                  ? "Human Authentic"
+                  : evaluation.authenticity.classification === "mixed"
+                    ? "Mixed Signals"
+                    : "Likely AI-Assisted"}
+              </span>
+              <span className="font-mono text-ink-secondary">
+                Human: {evaluation.authenticity.human_likelihood.toFixed(0)}% · Plagiarism: {evaluation.authenticity.plagiarism_score.toFixed(0)}%
+              </span>
+            </div>
+            {evaluation.authenticity.flagged_reasons.length > 0 && (
+              <span className="text-ink-muted">{evaluation.authenticity.flagged_reasons[0]}</span>
+            )}
+          </div>
+        )}
+        <div className="rounded-lg border border-line bg-accent-tint/50 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-accent">
+            Answer they could have given
+          </p>
+          <p className="mt-1.5 text-sm leading-relaxed text-ink-primary">{evaluation.improved_sample_answer}</p>
+        </div>
+      </section>
+    );
+  }
   return (
     <section className="rounded-xl border border-line bg-surface p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">

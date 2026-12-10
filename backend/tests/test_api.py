@@ -20,6 +20,7 @@ class InMemoryStore(BaseStore):
         self.turns: dict[str, list[dict[str, Any]]] = {}
         self.verified_reports: dict[str, dict[str, Any]] = {}
         self.enterprise_invites: dict[str, dict[str, Any]] = {}
+        self.enterprise_templates: dict[str, dict[str, Any]] = {}
         self.proctoring_events: dict[str, list[dict[str, Any]]] = {}
         self.snapshot_uploads: list[dict[str, Any]] = []
         self.deleted_snapshots: list[str] = []
@@ -79,6 +80,28 @@ class InMemoryStore(BaseStore):
             if item.get("invite_token") == invite_token:
                 return item
         return None
+    def create_enterprise_template(self, record: dict[str, Any]) -> dict[str, Any]:
+        tid = str(uuid.uuid4())
+        row = {
+            "id": tid,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+            **record,
+        }
+        self.enterprise_templates[tid] = row
+        return row
+    def list_enterprise_templates(self, enterprise_user_id: str, limit: int = 60) -> list[dict[str, Any]]:
+        items = [t for t in self.enterprise_templates.values() if t["enterprise_user_id"] == enterprise_user_id]
+        return list(reversed(items))[:limit]
+    def get_enterprise_template_by_id(self, template_id: str) -> Optional[dict[str, Any]]:
+        return self.enterprise_templates.get(template_id)
+    def update_enterprise_template(self, template_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        self.enterprise_templates[template_id].update(payload)
+        self.enterprise_templates[template_id]["updated_at"] = datetime.now(timezone.utc).isoformat()
+        return self.enterprise_templates[template_id]
+    def delete_enterprise_template(self, template_id: str) -> bool:
+        self.enterprise_templates.pop(template_id, None)
+        return True
     def list_interviews_by_invite(self, invite_id: str) -> list[dict[str, Any]]:
         return [i for i in self.interviews.values() if i.get("invite_id") == invite_id]
     def save_resume_profile(self, user_id: str, parsed_json: dict[str, Any], ocr_engine: str) -> dict[str, Any]:

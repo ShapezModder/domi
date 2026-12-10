@@ -120,53 +120,61 @@ export function PrintableReportSheet({
           </p>
         </div>
         <div className="text-right">
-          <p className="uppercase tracking-wider text-[#7a7872]">Overall Score</p>
+          <p className="uppercase tracking-wider text-[#7a7872]">
+            {report.evaluation_enabled === false ? "Mode" : "Overall Score"}
+          </p>
           <p className="mt-1 font-mono text-lg font-bold text-[#1b4d3e]">
-            {report.overall_score.toFixed(1)} / 10
+            {report.evaluation_enabled === false || report.overall_score === null
+              ? "No Eval"
+              : `${report.overall_score.toFixed(1)} / 10`}
           </p>
         </div>
       </div>
       <section className="mt-5">
         <h2 className="border-b border-[#e5e4df] pb-1 text-xs font-bold uppercase tracking-wider text-[#52514e]">
-          Executive Summary
+          {report.evaluation_enabled === false ? "Session Overview" : "Executive Summary"}
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-[#141413]">{sanitizeExecutiveSummary(report.executive_summary)}</p>
       </section>
-      <section className="mt-5">
-        <h2 className="border-b border-[#e5e4df] pb-1 text-xs font-bold uppercase tracking-wider text-[#52514e]">
-          Evaluation Rubric Breakdown
-        </h2>
-        <table className="mt-2 w-full border-collapse text-xs">
-          <tbody>
-            {Object.entries(report.dimension_averages).map(([key, val]) => (
-              <tr key={key} className="border-b border-[#efeee9]">
-                <td className="py-2 font-medium text-[#141413]">{DIMENSION_NAMES[key] || key}</td>
-                <td className="py-2 text-right font-mono font-semibold text-[#141413]">
-                  {Number(val).toFixed(1)} / 10
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-      <div className="mt-5 grid grid-cols-2 gap-4 print-keep">
-        <section className="border border-[#e5e4df] p-3.5">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[#15803d]">Key Strengths</h2>
-          <ul className="mt-2 space-y-1 text-xs leading-relaxed text-[#141413]">
-            {report.top_strengths.map((item, idx) => (
-              <li key={idx}>• {item}</li>
-            ))}
-          </ul>
+      {report.evaluation_enabled !== false && Object.keys(report.dimension_averages || {}).length > 0 && (
+        <section className="mt-5">
+          <h2 className="border-b border-[#e5e4df] pb-1 text-xs font-bold uppercase tracking-wider text-[#52514e]">
+            Evaluation Rubric Breakdown
+          </h2>
+          <table className="mt-2 w-full border-collapse text-xs">
+            <tbody>
+              {Object.entries(report.dimension_averages).map(([key, val]) => (
+                <tr key={key} className="border-b border-[#efeee9]">
+                  <td className="py-2 font-medium text-[#141413]">{DIMENSION_NAMES[key] || key}</td>
+                  <td className="py-2 text-right font-mono font-semibold text-[#141413]">
+                    {Number(val).toFixed(1)} / 10
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </section>
-        <section className="border border-[#e5e4df] p-3.5">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[#b45309]">Priority Gaps</h2>
-          <ul className="mt-2 space-y-1 text-xs leading-relaxed text-[#141413]">
-            {report.priority_gaps.map((item, idx) => (
-              <li key={idx}>• {item}</li>
-            ))}
-          </ul>
-        </section>
-      </div>
+      )}
+      {report.evaluation_enabled !== false && (
+        <div className="mt-5 grid grid-cols-2 gap-4 print-keep">
+          <section className="border border-[#e5e4df] p-3.5">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#15803d]">Key Strengths</h2>
+            <ul className="mt-2 space-y-1 text-xs leading-relaxed text-[#141413]">
+              {report.top_strengths.map((item, idx) => (
+                <li key={idx}>• {item}</li>
+              ))}
+            </ul>
+          </section>
+          <section className="border border-[#e5e4df] p-3.5">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#b45309]">Priority Gaps</h2>
+            <ul className="mt-2 space-y-1 text-xs leading-relaxed text-[#141413]">
+              {report.priority_gaps.map((item, idx) => (
+                <li key={idx}>• {item}</li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      )}
       <div className="mt-4 grid grid-cols-2 gap-4 print-keep">
         <section className="border border-[#e5e4df] p-3.5">
           <h2 className="text-xs font-bold uppercase tracking-wider text-[#52514e]">
@@ -313,7 +321,7 @@ export function PrintableReportSheet({
                 <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#52514e]">
                   Question {turn.turn_index + 1} · {turn.pillar.replace("_", " ")} · {turn.focus_topic}
                 </span>
-                {turn.evaluation && (
+                {turn.evaluation?.scores && turn.evaluation.scores.overall_score !== null && turn.evaluation.scores.overall_score !== undefined && (
                   <span className="font-mono text-xs font-bold text-[#1b4d3e]">
                     {turn.evaluation.scores.overall_score.toFixed(1)} / 10
                   </span>
@@ -328,23 +336,23 @@ export function PrintableReportSheet({
                   <p className="mt-1 leading-relaxed text-[#141413]">{turn.answer_transcript}</p>
                 </div>
               )}
-              {turn.evaluation && (
+              {turn.evaluation && turn.evaluation.evaluation_enabled !== false && turn.evaluation.scores ? (
                 <div className="mt-2.5 space-y-2">
                   <div className="grid grid-cols-3 gap-1.5 text-[10px]">
                     <div className="bg-[#f6f8f7] px-2 py-1">
-                      Tech: <span className="font-mono font-semibold">{turn.evaluation.scores.technical_correctness.toFixed(1)}</span>
+                      Tech: <span className="font-mono font-semibold">{Number(turn.evaluation.scores.technical_correctness ?? 0).toFixed(1)}</span>
                     </div>
                     <div className="bg-[#f6f8f7] px-2 py-1">
-                      Depth: <span className="font-mono font-semibold">{turn.evaluation.scores.conceptual_understanding.toFixed(1)}</span>
+                      Depth: <span className="font-mono font-semibold">{Number(turn.evaluation.scores.conceptual_understanding ?? 0).toFixed(1)}</span>
                     </div>
                     <div className="bg-[#f6f8f7] px-2 py-1">
-                      Clarity: <span className="font-mono font-semibold">{turn.evaluation.scores.clarity_of_explanation.toFixed(1)}</span>
+                      Clarity: <span className="font-mono font-semibold">{Number(turn.evaluation.scores.clarity_of_explanation ?? 0).toFixed(1)}</span>
                     </div>
                     <div className="bg-[#f6f8f7] px-2 py-1">
-                      Complete: <span className="font-mono font-semibold">{turn.evaluation.scores.completeness.toFixed(1)}</span>
+                      Complete: <span className="font-mono font-semibold">{Number(turn.evaluation.scores.completeness ?? 0).toFixed(1)}</span>
                     </div>
                     <div className="bg-[#f6f8f7] px-2 py-1">
-                      Smooth: <span className="font-mono font-semibold">{turn.evaluation.scores.smoothness_and_confidence.toFixed(1)}</span>
+                      Smooth: <span className="font-mono font-semibold">{Number(turn.evaluation.scores.smoothness_and_confidence ?? 0).toFixed(1)}</span>
                     </div>
                     {turn.evaluation.scores.ethical_correctness !== null &&
                       turn.evaluation.scores.ethical_correctness !== undefined && (
@@ -395,7 +403,22 @@ export function PrintableReportSheet({
                     </p>
                   </div>
                 </div>
-              )}
+              ) : turn.evaluation ? (
+                <div className="mt-2.5 space-y-1.5">
+                  {turn.evaluation.authenticity && (
+                    <p className="text-[11px] text-[#52514e]">
+                      <span className="font-semibold text-[#141413]">Authenticity & plagiarism:</span>{" "}
+                      {turn.evaluation.authenticity.classification.replace("_", " ")} ({turn.evaluation.authenticity.human_likelihood.toFixed(0)}% human · {turn.evaluation.authenticity.plagiarism_score.toFixed(0)}% overlap)
+                    </p>
+                  )}
+                  <div className="border border-[#d9ebe2] bg-[#f4faf6] p-2 text-[11px]">
+                    <p className="font-semibold text-[#1b4d3e]">Answer they could have given</p>
+                    <p className="mt-0.5 leading-relaxed text-[#141413]">
+                      {turn.evaluation.improved_sample_answer}
+                    </p>
+                  </div>
+                </div>
+              ) : null}
             </div>
           ))}
         </section>

@@ -21,6 +21,51 @@ export const SUGGESTED_INTERESTS = [
   "API Security",
   "Accessibility",
 ] as const;
+export const ENTERPRISE_DOMAINS = [
+  "Software Engineering",
+  "Frontend & UI Engineering",
+  "Backend & Distributed Systems",
+  "AI & Machine Learning",
+  "Data Science & Analytics",
+  "Cloud & DevOps",
+  "Cybersecurity",
+  "Product & System Design",
+  "Marketing & Growth",
+  "Finance & FinTech",
+  "Healthcare & Biotech",
+  "Operations & Supply Chain",
+] as const;
+export interface ContextSection {
+  heading: string;
+  content: string;
+  key_points: string[];
+}
+export interface SessionContextJSON {
+  title: string;
+  source_files: string[];
+  summary: string;
+  sections: ContextSection[];
+  key_terms: string[];
+  raw_excerpt: string;
+}
+export interface EnterpriseTemplate {
+  id: string;
+  enterprise_user_id: string;
+  name: string;
+  domain: string;
+  role: string;
+  difficulty: DifficultyLevel;
+  interests: string[];
+  total_questions: number;
+  max_attempts: number;
+  session_prompt: string;
+  context_json: SessionContextJSON | Record<string, never>;
+  context_file_names: string[];
+  evaluate_candidate: boolean;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+}
 export interface SocialLink {
   label: string;
   url: string;
@@ -220,16 +265,17 @@ export interface IntegrityReportSummary {
   captures?: ProctorCaptureItem[];
 }
 export interface EvaluationScores {
-  technical_correctness: number;
-  conceptual_understanding: number;
-  clarity_of_explanation: number;
-  completeness: number;
-  smoothness_and_confidence: number;
-  ethical_correctness: number | null;
-  overall_score: number;
+  technical_correctness?: number | null;
+  conceptual_understanding?: number | null;
+  clarity_of_explanation?: number | null;
+  completeness?: number | null;
+  smoothness_and_confidence?: number | null;
+  ethical_correctness?: number | null;
+  overall_score?: number | null;
 }
 export interface EvaluationResult {
-  scores: EvaluationScores;
+  evaluation_enabled?: boolean;
+  scores?: EvaluationScores | null;
   strengths: string[];
   areas_of_improvement: string[];
   delivery_feedback: string;
@@ -254,7 +300,8 @@ export interface InterviewTurn {
   created_at: string;
 }
 export interface FinalReport {
-  overall_score: number;
+  evaluation_enabled?: boolean;
+  overall_score: number | null;
   dimension_averages: Record<string, number>;
   executive_summary: string;
   top_strengths: string[];
@@ -334,9 +381,11 @@ export interface EnterpriseAttemptDetail {
 export interface EnterpriseInviteSummary {
   id: string;
   invite_token: string;
+  template_id?: string | null;
   candidate_name: string;
   candidate_email: string;
   role: string;
+  domain?: string;
   difficulty: DifficultyLevel;
   interests: string[];
   total_questions: number;
@@ -353,6 +402,10 @@ export interface EnterpriseInviteSummary {
   latest_started_at_ist: string;
   latest_completed_at_ist: string;
   captures_count: number;
+  session_prompt?: string;
+  context_json?: SessionContextJSON | Record<string, never>;
+  context_file_names?: string[];
+  evaluate_candidate?: boolean;
   notes: string;
   created_at: string;
   attempts?: EnterpriseAttemptDetail[];
@@ -369,6 +422,7 @@ export interface PublicInviteResponse {
     candidate_name: string;
     candidate_email: string;
     role: string;
+    domain?: string;
     difficulty: DifficultyLevel;
     interests: string[];
     total_questions: number;
@@ -376,6 +430,8 @@ export interface PublicInviteResponse {
     scheduled_at_ist_label: string;
     enforce_schedule: boolean;
     max_attempts: number;
+    evaluate_candidate?: boolean;
+    has_custom_context?: boolean;
     notes: string;
   };
   attempts_used: number;

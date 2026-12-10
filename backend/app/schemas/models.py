@@ -92,33 +92,33 @@ class EnterpriseProfileUpdateRequest(BaseModel):
     def strip_enterprise_text(cls, value: str) -> str:
         return value.strip()
 class ContextSection(BaseModel):
-    heading: str = Field(default="", max_length=200)
-    content: str = Field(default="", max_length=6000)
-    key_points: list[str] = Field(default_factory=list, max_length=25)
+    heading: str = Field(default="", max_length=300)
+    content: str = Field(default="", max_length=20000)
+    key_points: list[str] = Field(default_factory=list, max_length=50)
 
 
 class SessionContextJSON(BaseModel):
-    title: str = Field(default="", max_length=200)
-    source_files: list[str] = Field(default_factory=list, max_length=10)
-    summary: str = Field(default="", max_length=1500)
-    sections: list[ContextSection] = Field(default_factory=list, max_length=40)
-    key_terms: list[str] = Field(default_factory=list, max_length=40)
-    raw_excerpt: str = Field(default="", max_length=18000)
+    title: str = Field(default="", max_length=300)
+    source_files: list[str] = Field(default_factory=list, max_length=25)
+    summary: str = Field(default="", max_length=4000)
+    sections: list[ContextSection] = Field(default_factory=list, max_length=100)
+    key_terms: list[str] = Field(default_factory=list, max_length=80)
+    raw_excerpt: str = Field(default="", max_length=50000)
 
 
 class EnterpriseTemplateCreateRequest(BaseModel):
     name: str = Field(min_length=2, max_length=140)
-    domain: str = Field(default="", max_length=120)
-    role: str = Field(default="", max_length=80)
+    domain: str = Field(default="", max_length=140)
+    role: str = Field(default="", max_length=140)
     difficulty: DifficultyLevel = "intermediate"
-    interests: list[str] = Field(default_factory=list, max_length=8)
+    interests: list[str] = Field(default_factory=list, max_length=12)
     total_questions: int = Field(default=6, ge=3, le=12)
     max_attempts: int = Field(default=1, ge=1, le=2)
-    session_prompt: str = Field(default="", max_length=3000)
+    session_prompt: str = Field(default="", max_length=10000)
     context_json: Optional[SessionContextJSON] = None
-    context_file_names: list[str] = Field(default_factory=list, max_length=10)
+    context_file_names: list[str] = Field(default_factory=list, max_length=25)
     evaluate_candidate: bool = True
-    notes: str = Field(default="", max_length=600)
+    notes: str = Field(default="", max_length=2000)
 
     @field_validator("name", "domain", "role", "session_prompt", "notes")
     @classmethod
@@ -133,20 +133,20 @@ class EnterpriseTemplateUpdateRequest(EnterpriseTemplateCreateRequest):
 class EnterpriseInviteCreateRequest(BaseModel):
     candidate_name: str = Field(min_length=2, max_length=120)
     candidate_email: str = Field(default="", max_length=160)
-    role: str = Field(min_length=2, max_length=80)
-    domain: str = Field(default="", max_length=120)
+    role: str = Field(min_length=2, max_length=140)
+    domain: str = Field(default="", max_length=140)
     template_id: Optional[str] = Field(default=None, max_length=64)
     difficulty: DifficultyLevel = "intermediate"
-    interests: list[str] = Field(default_factory=list, max_length=8)
+    interests: list[str] = Field(default_factory=list, max_length=12)
     total_questions: int = Field(default=6, ge=3, le=12)
     scheduled_at_ist: str = Field(min_length=10, max_length=64)
     enforce_schedule: bool = False
     max_attempts: int = Field(default=1, ge=1, le=2)
-    session_prompt: str = Field(default="", max_length=3000)
+    session_prompt: str = Field(default="", max_length=10000)
     context_json: Optional[SessionContextJSON] = None
-    context_file_names: list[str] = Field(default_factory=list, max_length=10)
+    context_file_names: list[str] = Field(default_factory=list, max_length=25)
     evaluate_candidate: bool = True
-    notes: str = Field(default="", max_length=600)
+    notes: str = Field(default="", max_length=2000)
 
     @field_validator("candidate_name", "candidate_email", "role", "domain", "scheduled_at_ist", "session_prompt", "notes")
     @classmethod

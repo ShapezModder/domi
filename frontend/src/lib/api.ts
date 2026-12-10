@@ -79,7 +79,21 @@ async function requestJson<T>(
     }
   }
   if (!response.ok) {
-    const detail = typeof data.detail === "string" ? data.detail : `Request failed (${response.status})`;
+    let detail = `Request failed (${response.status})`;
+    if (typeof data.detail === "string") {
+      detail = data.detail;
+    } else if (Array.isArray(data.detail) && data.detail.length > 0) {
+      detail = data.detail
+        .map((item) => {
+          if (item && typeof item === "object") {
+            const rec = item as { loc?: unknown[]; msg?: string };
+            const field = Array.isArray(rec.loc) ? rec.loc.filter((p) => p !== "body").join(".") : "";
+            return field ? `${field}: ${rec.msg || "invalid"}` : rec.msg || "Validation error";
+          }
+          return String(item);
+        })
+        .join("; ");
+    }
     throw new ApiError(detail, response.status);
   }
   return data as T;
